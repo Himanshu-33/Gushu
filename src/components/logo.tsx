@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
+import logoUrl from "@/assets/logo.png";
 
-// Use the official brand logo asset
-const logoUrl = "/__l5e/assets-v1/df9f9834-b883-44f1-b4d1-b15875d100b4/gushu-logo.png";
+// Use the local brand logo asset
 
 export function Logo({ size = 32, className }: { size?: number; className?: string }) {
   return (
