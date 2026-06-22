@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "sonner";
 
 // Use a data URL for the logo as fallback
-const logoUrl = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%8B%3C/text%3E%3C/svg%3E";
+const logoUrl = "src/assets/Logo.png";
 
 function NotFoundComponent() {
   return (
@@ -82,7 +82,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Gushu — Private conversations. Zero clutter." },
+      { title: "Gushu — Private conversations." },
       {
         name: "description",
         content: "Premium private messaging. Conversations disappear when both participants leave.",
