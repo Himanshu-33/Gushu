@@ -13,9 +13,8 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "sonner";
+import logoUrl from "@/assets/logo.png";
 
-// Use a data URL for the logo as fallback
-const logoUrl = "src/assets/Logo.png";
 
 function NotFoundComponent() {
   return (
