@@ -24,7 +24,7 @@ function Index() {
       <div className="flex min-h-screen flex-col items-center justify-center bg-background">
         <div className="relative mb-6">
           <div className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
-          <div className="relative animate-in-scale">
+          <div className="relative animate-in-scale rounded-full overflow-hidden">
             <Logo size={80} />
           </div>
         </div>

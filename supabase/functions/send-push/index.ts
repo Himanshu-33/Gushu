@@ -90,6 +90,10 @@ async function getAccessToken() {
 
   const tokenData = await tokenResponse.json();
 
+  if (!tokenResponse.ok) {
+    throw new Error(`Failed to get FCM access token: ${JSON.stringify(tokenData)}`);
+  }
+
   return {
     accessToken: tokenData.access_token,
     projectId,

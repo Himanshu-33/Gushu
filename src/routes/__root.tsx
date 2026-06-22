@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "sonner";
 import logoUrl from "@/assets/logo.png";
 
+// The local logo asset is used for favicon and identity
 
 function NotFoundComponent() {
   return (
