@@ -1,0 +1,347 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+// Use the server-side function that ensures defaults and returns full row
+export const getConversationSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: row } = await context.supabase
+      .from("conversation_settings")
+      .select("*")
+      .eq("conversation_id", data.conversationId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+
+    // If no row exists, create one with defaults
+    if (!row) {
+      const { data: newRow, error } = await context.supabase
+        .from("conversation_settings")
+        .insert({
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          theme: "obsidian",
+          is_locked: false,
+          is_hidden: false,
+          notification_enabled: false,
+          disappear_after_view_enabled: false,
+        })
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return newRow;
+    }
+    return row;
+  });
+
+export const setConversationPin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ conversationId: z.string().uuid(), pin: z.string().regex(/^\d{6}$/) }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const bcrypt = await import("bcryptjs");
+    const hash = await bcrypt.hash(data.pin, 10);
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          pin_hash: hash,
+          is_locked: true,
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const verifyConversationPin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ conversationId: z.string().uuid(), pin: z.string().regex(/^\d{6}$/) }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: row } = await context.supabase
+      .from("conversation_settings")
+      .select("pin_hash")
+      .eq("conversation_id", data.conversationId)
+      .eq("user_id", context.userId)
+      .single();
+    if (!row?.pin_hash) return { valid: false };
+    const bcrypt = await import("bcryptjs");
+    const valid = await bcrypt.compare(data.pin, row.pin_hash);
+    return { valid };
+  });
+
+export const removeConversationPin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .update({ pin_hash: null, is_locked: false })
+      .eq("conversation_id", data.conversationId)
+      .eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const toggleConversationLock = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ conversationId: z.string().uuid(), locked: z.boolean() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .update({ is_locked: data.locked })
+      .eq("conversation_id", data.conversationId)
+      .eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const toggleConversationHidden = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ conversationId: z.string().uuid(), hidden: z.boolean() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          is_hidden: data.hidden,
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const clearConversation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          cleared_at: new Date().toISOString(),
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const setConversationExpiry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({
+      conversationId: z.string().uuid(),
+      seconds: z.number().nullable(),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          expiry_seconds: data.seconds,
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const setConversationTheme = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ conversationId: z.string().uuid(), theme: z.string() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        { conversation_id: data.conversationId, user_id: context.userId, theme: data.theme },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const setConversationWallpaper = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({
+      conversationId: z.string().uuid(),
+      wallpaperUrl: z.string().nullable(),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          wallpaper_url: data.wallpaperUrl,
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Notification settings
+export const setConversationNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({
+      conversationId: z.string().uuid(),
+      enabled: z.boolean(),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          notification_enabled: data.enabled,
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Secret code for hidden chats
+export const setConversationSecretCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({
+      conversationId: z.string().uuid(),
+      code: z.string().min(4, "Secret code must be at least 4 characters long").max(50),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const bcrypt = await import("bcryptjs");
+    const hash = await bcrypt.hash(data.code, 10);
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          secret_code_hash: hash,
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const verifyConversationSecretCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({
+      conversationId: z.string().uuid(),
+      code: z.string().min(4, "Secret code must be at least 4 characters long").max(50),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: row } = await context.supabase
+      .from("conversation_settings")
+      .select("secret_code_hash")
+      .eq("conversation_id", data.conversationId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!row?.secret_code_hash) return { valid: true };
+    const bcrypt = await import("bcryptjs");
+    const valid = await bcrypt.compare(data.code, row.secret_code_hash);
+    return { valid };
+  });
+
+export const removeConversationSecretCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .update({ secret_code_hash: null })
+      .eq("conversation_id", data.conversationId)
+      .eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const setHiddenWithSecretCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({
+      conversationId: z.string().uuid(),
+      hidden: z.boolean(),
+      code: z.string().min(4, "Secret code must be at least 4 characters long").max(50).optional(),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    let secretCodeHash = null;
+    if (data.hidden && data.code) {
+      const bcrypt = await import("bcryptjs");
+      secretCodeHash = await bcrypt.hash(data.code, 10);
+    }
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          is_hidden: data.hidden,
+          secret_code_hash: secretCodeHash,
+        },
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Find hidden chat by secret code - server-side only
+export const findHiddenChatByCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ code: z.string().min(4, "Secret code must be at least 4 characters long").max(50) }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const bcrypt = await import("bcryptjs");
+    // Get all hidden chats with secret codes for this user
+    const { data: hiddenChats, error } = await context.supabase
+      .from("conversation_settings")
+      .select("conversation_id, secret_code_hash")
+      .eq("user_id", context.userId)
+      .eq("is_hidden", true)
+      .not("secret_code_hash", "is", null);
+    if (error) throw new Error(error.message);
+    // Check each one
+    for (const chat of hiddenChats ?? []) {
+      if (chat.secret_code_hash) {
+        const match = await bcrypt.compare(data.code, chat.secret_code_hash);
+        if (match) {
+          return { found: true, conversationId: chat.conversation_id };
+        }
+      }
+    }
+    return { found: false, conversationId: null };
+  });
