@@ -30,19 +30,21 @@ function AuthPage() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
-      <div className="pointer-events-none absolute inset-0 opacity-50 [background:radial-gradient(60rem_60rem_at_20%_-10%,oklch(0.7_0.23_295/0.18),transparent_50%),radial-gradient(50rem_50rem_at_120%_120%,oklch(0.72_0.2_245/0.16),transparent_50%)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-60 [background:radial-gradient(100rem_100rem_at_0%_-10%,oklch(0.7_0.23_295/0.25),transparent_60%),radial-gradient(80rem_80rem_at_100%_100%,oklch(0.72_0.2_245/0.2),transparent_60%)]" />
       <div className="relative mx-auto flex min-h-screen max-w-[440px] flex-col px-6 py-16">
-        <div className="mb-10 text-center">
-          <div className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl ring-1 ring-border bg-card shadow-xl">
-            <Logo size={40} />
+        <div className="mb-12 text-center animate-in-fade">
+          <div className="mx-auto mb-6 grid size-20 place-items-center rounded-3xl ring-1 ring-border/50 bg-card/40 shadow-[0_20px_50px_rgba(0,0,0,0.2)] backdrop-blur-2xl transition-transform hover:scale-105 duration-500">
+            <Logo size={48} />
           </div>
-          <h1 className="font-display text-5xl tracking-tight">
+          <h1 className="font-display text-6xl tracking-tighter brand-gradient-text drop-shadow-sm">
             <Wordmark />
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">Private conversations. Zero clutter.</p>
+          <p className="mt-3 text-sm font-medium tracking-wide text-muted-foreground/80 uppercase">
+            Private conversations. Zero clutter.
+          </p>
         </div>
 
-        <div className="rounded-2xl bg-card ring-1 ring-border p-2 shadow-2xl backdrop-blur">
+        <div className="rounded-3xl bg-card/30 ring-1 ring-white/10 p-2 shadow-[0_32px_64px_-12px_rgba(0,0,0,0.4)] backdrop-blur-3xl animate-in-fade stagger-1">
           <Tabs defaultValue="signin" className="w-full">
             <TabsList className="grid w-full grid-cols-2 rounded-xl bg-muted/50">
               <TabsTrigger value="signin">Sign in</TabsTrigger>

@@ -21,6 +21,18 @@ export const usePushNotifications = (userId: string | undefined) => {
           return;
         }
 
+        if (Capacitor.getPlatform() === 'android') {
+          await PushNotifications.createChannel({
+            id: 'gushu-channel',
+            name: 'Gushu Notifications',
+            description: 'General notifications for Gushu',
+            importance: 5,
+            visibility: 1,
+            sound: 'default',
+            vibration: true,
+          });
+        }
+
         await PushNotifications.register();
       } catch (error) {
         console.error('Error registering push notifications:', error);

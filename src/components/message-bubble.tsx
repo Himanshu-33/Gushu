@@ -240,7 +240,7 @@ export const MessageBubble = memo(function MessageBubble({
               <div className="max-w-[min(40ch,80%)] space-y-1">
               <div
                 className={cn(
-                  "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-transform duration-100 select-text cursor-default",
+                  "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-transform duration-100 select-text cursor-default w-fit min-w-[3rem]",
                   bubbleBg, ringColor,
                   mine ? "rounded-tr-md" : "rounded-tl-md",
                 )}
@@ -285,7 +285,7 @@ export const MessageBubble = memo(function MessageBubble({
                     </div>
                   </div>
                 ) : (
-                  m.content && <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                  m.content && <p className="whitespace-pre-wrap break-normal [overflow-wrap:anywhere]">{m.content}</p>
                 )}
 
                 {isViewOnce && (

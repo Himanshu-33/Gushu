@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
-// Use a data URL for the logo as fallback
-const logoUrl = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%8B%3C/text%3E%3C/svg%3E";
+// Use the official brand logo asset
+const logoUrl = "/__l5e/assets-v1/df9f9834-b883-44f1-b4d1-b15875d100b4/gushu-logo.png";
 
 export function Logo({ size = 32, className }: { size?: number; className?: string }) {
   return (
