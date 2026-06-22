@@ -124,6 +124,8 @@ Deno.serve(async (req) => {
                 channel_id: "gushu-channel",
                 notification_priority: "PRIORITY_MAX",
                 sound: "default",
+                icon: "ic_stat_ic_notification",
+                color: "#8B5CF6",
               },
             },
           },
