@@ -173,6 +173,72 @@ function ChatPage() {
     };
   }, [updatePres]);
 
+  // Presence heartbeat & Active Conversation tracking
+  useEffect(() => {
+    if (!meId || !conversationId) return;
+
+    const upsertPresence = async () => {
+      try {
+        await supabase
+          .from("active_conversations" as any)
+          .upsert({
+            user_id: meId,
+            conversation_id: conversationId,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
+      } catch (err) {
+        console.error("Failed to upsert presence:", err);
+      }
+    };
+
+    const removePresence = async () => {
+      try {
+        await supabase
+          .from("active_conversations" as any)
+          .delete()
+          .eq("user_id", meId);
+      } catch (err) {
+        // Silently fail on unmount cleanup
+      }
+    };
+
+    // Initial presence
+    if (document.visibilityState === 'visible' && document.hasFocus()) {
+      upsertPresence();
+    }
+
+    // Heartbeat every 20s
+    const heartbeatInterval = setInterval(() => {
+      if (document.visibilityState === 'visible' && document.hasFocus()) {
+        upsertPresence();
+      }
+    }, 20000);
+
+    // Lifecycle Listeners
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        upsertPresence();
+      } else {
+        removePresence();
+      }
+    };
+
+    const handleFocus = () => upsertPresence();
+    const handleBlur = () => removePresence();
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("blur", handleBlur);
+
+    return () => {
+      clearInterval(heartbeatInterval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("blur", handleBlur);
+      removePresence();
+    };
+  }, [meId, conversationId]);
+
   // Typing indicator polling
   useEffect(() => {
     if (typingTimerRef.current) clearInterval(typingTimerRef.current);
@@ -189,7 +255,7 @@ function ChatPage() {
     };
   }, [conversationId, getTyping]);
 
-  // Notification subscription
+  // Notification subscription (Supabase Realtime)
   useEffect(() => {
     if (!meId || isLocked) return;
     if (notifRef.current) {
