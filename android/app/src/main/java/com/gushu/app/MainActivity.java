@@ -40,16 +40,9 @@ public class MainActivity extends BridgeActivity {
         // CRITICAL: Prevent white flashes by making the WebView itself dark
         webView.setBackgroundColor(getResources().getColor(R.color.splashBackground));
 
-        // 2. Safely find the root view of the activity to overlay our offline layout
-        // Capacitor uses its own layout, so we inject directly into the decor view's
-        // content
-        ViewGroup rootView = (ViewGroup) getWindow().getDecorView().findViewById(android.R.id.content);
-
+        // 2. We will inject the layout into the WebView's parent container
+        // This is much more reliable in Capacitor as it's the exact same layer as the web content
         offlineLayout = getLayoutInflater().inflate(R.layout.layout_offline, null);
-        rootView.addView(offlineLayout, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-
         descriptionText = offlineLayout.findViewById(R.id.offline_description);
 
         // 3. Setup Custom WebView Error Handling
@@ -146,10 +139,15 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             android.util.Log.d("Gushu", "Attempting to show Offline Screen: " + title);
             
-            // 1. Dynamic Injection Check: Ensure we aren't orphaned
-            ViewGroup currentRoot = (ViewGroup) getWindow().getDecorView().findViewById(android.R.id.content);
-            if (offlineLayout.getParent() == null && currentRoot != null) {
-                currentRoot.addView(offlineLayout, new ViewGroup.LayoutParams(
+            // 1. Direct Parent Injection: Target the WebView's container instead of activity root
+            ViewGroup parent = (ViewGroup) webView.getParent();
+            if (parent != null && offlineLayout.getParent() != parent) {
+                // Remove from old parent if any
+                if (offlineLayout.getParent() != null) {
+                    ((ViewGroup) offlineLayout.getParent()).removeView(offlineLayout);
+                }
+                // Add to WebView's parent at the very top
+                parent.addView(offlineLayout, new ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
             }
@@ -162,7 +160,7 @@ public class MainActivity extends BridgeActivity {
             // 3. Force to absolute front
             offlineLayout.bringToFront();
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-                offlineLayout.setElevation(200f);
+                offlineLayout.setElevation(500f);
             }
             offlineLayout.setVisibility(View.VISIBLE);
             offlineLayout.setAlpha(1.0f);
@@ -172,7 +170,7 @@ public class MainActivity extends BridgeActivity {
             webView.stopLoading();
             webView.setVisibility(View.GONE);
             
-            android.util.Log.d("Gushu", "Offline Screen injected and visible");
+            android.util.Log.d("Gushu", "Offline Screen injected into parent and visible");
         });
     }
 
