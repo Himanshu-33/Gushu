@@ -35,15 +35,27 @@ export const listMessages = createServerFn({ method: "POST" })
       return [];
     }
 
-    const now = new Date().toISOString();
+    const nowString = new Date().toISOString();
+    const now = Date.now();
 
-    // 2. Fetch messages in two parts to avoid huge URL parameters or missing saved messages
+    // 2. Build the dynamic filter logic
+    // - Always keep if NOT expired (expires_at > now)
+    // - If it has NO explicit expires_at (old message), only keep if it was created within the CURRENT timer window
+    let expiryFilter = `expires_at.gt.${nowString}`;
+    const v_expiry_seconds = (conv as any)?.expiry_seconds;
+    if (v_expiry_seconds && v_expiry_seconds > 0) {
+      const cutoffDate = new Date(now - v_expiry_seconds * 1000).toISOString();
+      expiryFilter = `or(expires_at.gt.${nowString},and(expires_at.is.null,created_at.gt.${cutoffDate}))`;
+    } else {
+      expiryFilter = `or(expires_at.is.null,expires_at.gt.${nowString})`;
+    }
+
     // Part A: Visible messages that are NOT expired
     let primaryQuery = supabase
       .from("messages")
       .select("*, profiles!deleted_by_id(username, display_name)")
       .eq("conversation_id", data.conversationId)
-      .or(`expires_at.is.null,expires_at.gt.${now}`)
+      .or(expiryFilter)
       .order("created_at", { ascending: true })
       .limit(500);
 
@@ -237,8 +249,8 @@ export const markRead = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     
-    // 1. Mark as read and return IDs to check for "After Seen"
-    const { data: updated, error } = await supabase
+    // 1. Mark incoming messages as read
+    const { data: updatedIncoming, error: updateError } = await supabase
       .from("messages")
       .update({ read_at: new Date().toISOString() })
       .eq("conversation_id", data.conversationId)
@@ -246,16 +258,34 @@ export const markRead = createServerFn({ method: "POST" })
       .is("read_at", null)
       .select("id, disappear_after_view");
 
-    if (error) throw new Error(error.message);
+    if (updateError) throw new Error(updateError.message);
 
-    // 2. Immediate deletion for "After Seen" messages
-    const toDelete = updated?.filter(m => m.disappear_after_view).map(m => m.id) ?? [];
-    if (toDelete.length > 0) {
+    // 2. Identify view-once messages to delete. 
+    // This includes:
+    // - Incoming messages that were JUST marked as read
+    // - MY OWN view-once messages that I'm now viewing (to ensure they disappear for me too)
+    const viewOnceIncoming = updatedIncoming?.filter(m => m.disappear_after_view).map(m => m.id) ?? [];
+    
+    const { data: myViewOnceUnread } = await supabase
+      .from("messages")
+      .select("id")
+      .eq("conversation_id", data.conversationId)
+      .eq("sender_id", userId)
+      .eq("disappear_after_view", true)
+      .is("read_at", null); // We use read_at as a proxy for "not yet processed for deletion"
+
+    const myViewOnceIds = myViewOnceUnread?.map(m => m.id) ?? [];
+    const allToDelete = Array.from(new Set([...viewOnceIncoming, ...myViewOnceIds]));
+
+    if (allToDelete.length > 0) {
+      // 3. Mark my own as "processed" by setting read_at (effectively deleting them next)
+      // Actually, we can just delete them all directly.
+      
       // Fetch paths for storage cleanup
       const { data: mediaToDelete } = await supabase
         .from("messages")
         .select("media_path")
-        .in("id", toDelete)
+        .in("id", allToDelete)
         .not("media_path", "is", null);
 
       if (mediaToDelete && mediaToDelete.length > 0) {
@@ -266,7 +296,7 @@ export const markRead = createServerFn({ method: "POST" })
       }
 
       // Permanent delete from database
-      await supabase.from("messages").delete().in("id", toDelete);
+      await supabase.from("messages").delete().in("id", allToDelete);
     }
 
     return { ok: true };

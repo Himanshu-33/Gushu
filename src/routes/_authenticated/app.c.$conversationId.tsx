@@ -107,8 +107,15 @@ function ChatPage() {
     queryKey: ["messages", conversationId],
     queryFn: () => listMsgs({ data: { conversationId } }),
     enabled: !isLocked && !isHiddenLocked,
-    refetchInterval: 5000, // Sync with backend every 5s for responsive disappearing messages
+    refetchInterval: 5000, 
   });
+
+  // Force re-render every second to handle "live" disappearing of messages
+  const [, forceUpdate] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => forceUpdate(n => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Realtime subscription
   useEffect(() => {
@@ -161,7 +168,7 @@ function ChatPage() {
     if (msgs.data && msgs.data.length && !isLocked) {
       mark({ data: { conversationId } }).catch(() => {});
     }
-  }, [conversationId, msgs.data?.length, isLocked, mark]);
+  }, [conversationId, msgs.data, isLocked, mark]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -372,9 +379,22 @@ function ChatPage() {
             {msgs.data?.filter((m: any) => {
               // Local filter: Hide if expired and NOT saved.
               if (m.is_saved) return true;
+              
+              const now = Date.now();
+
+              // 1. If it has a future expires_at, keep it.
               if (m.expires_at) {
-                return new Date(m.expires_at).getTime() > Date.now();
+                return new Date(m.expires_at).getTime() > now;
               }
+
+              // 2. If it has NO expires_at (old message), and a timer is currently active,
+              // check if it was created within the timer window.
+              const activeExpiry = settings?.expiry_seconds;
+              if (activeExpiry && activeExpiry > 0) {
+                const cutoff = now - activeExpiry * 1000;
+                return new Date(m.created_at).getTime() > cutoff;
+              }
+
               return true;
             }).map((m: any, idx: number) => (
               <div 
