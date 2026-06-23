@@ -85,9 +85,18 @@ public class MainActivity extends BridgeActivity {
         // Inject our client into the bridge's WebView
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // Let the bridge handle its own URLs (capacitor://, http://localhost, etc)
+                return bridge.launchIntent(request.getUrl());
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 isPageLoaded = true;
+                if (url != null && url.equals("about:blank"))
+                    return;
+
                 if (isErrorShown) {
                     hideOfflineScreen();
                 }
@@ -95,16 +104,24 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                // Only handle main frame failures (initial load or navigation)
                 if (request.isForMainFrame()) {
+                    handleHardError(view);
                     showOfflineScreen("Unable to connect", "Please check your internet connection and try again.");
                 }
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                handleHardError(view);
+                showOfflineScreen("Unable to connect", "Please check your internet connection and try again.");
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                     WebResourceResponse errorResponse) {
                 if (request.isForMainFrame() && errorResponse.getStatusCode() >= 400) {
+                    handleHardError(view);
                     showOfflineScreen("Service Unavailable",
                             "The Gushu server is currently unreachable. Please try again later.");
                 }
@@ -113,8 +130,17 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
                     android.net.http.SslError error) {
+                handleHardError(view);
                 showOfflineScreen("Security Error", "A secure connection to Gushu could not be established.");
                 handler.cancel();
+            }
+
+            private void handleHardError(WebView view) {
+                isPageLoaded = false;
+                runOnUiThread(() -> {
+                    view.setVisibility(View.INVISIBLE);
+                    view.loadUrl("about:blank");
+                });
             }
         });
     }
