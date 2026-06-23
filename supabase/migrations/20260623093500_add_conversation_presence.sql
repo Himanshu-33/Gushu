@@ -6,25 +6,42 @@ CREATE TABLE IF NOT EXISTS public.active_conversations (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 2. Create unique index to ensure one active conversation per user
-DROP INDEX IF EXISTS active_conversations_user_idx;
-CREATE UNIQUE INDEX active_conversations_user_idx ON public.active_conversations(user_id);
+-- 2. Create indexes as requested
+CREATE UNIQUE INDEX IF NOT EXISTS active_conversations_user_idx
+ON public.active_conversations(user_id);
 
--- 3. Create lookup index for performance
-DROP INDEX IF EXISTS active_conversations_lookup_idx;
-CREATE INDEX active_conversations_lookup_idx ON public.active_conversations(user_id, conversation_id);
+CREATE INDEX IF NOT EXISTS active_conversations_lookup_idx
+ON public.active_conversations(user_id, conversation_id);
 
--- 4. Enable RLS
+CREATE INDEX IF NOT EXISTS active_conversations_updated_idx
+ON public.active_conversations(updated_at);
+
+-- 3. Enable RLS
 ALTER TABLE public.active_conversations ENABLE ROW LEVEL SECURITY;
 
--- 5. RLS Policies
-DROP POLICY IF EXISTS "Users can manage their own presence records" ON public.active_conversations;
-CREATE POLICY "Users can manage their own presence records"
-    ON public.active_conversations FOR ALL
-    USING (auth.uid() = user_id);
+-- 4. RLS Policies
+DROP POLICY IF EXISTS "Users manage own active conversation" ON public.active_conversations;
+CREATE POLICY "Users manage own active conversation"
+ON public.active_conversations
+FOR ALL
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
+
+-- 5. Stale record cleanup function
+CREATE OR REPLACE FUNCTION public.cleanup_stale_active_conversations()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+    DELETE
+    FROM public.active_conversations
+    WHERE updated_at < NOW() - INTERVAL '5 minutes';
+END;
+$$;
 
 -- 6. Update push notification trigger to check for active conversations
--- Only suppress if conversation_id matches and updated_at is within 60 seconds
+-- Suppression logic: User must be in the conversation AND presence must be fresh (60s)
 CREATE OR REPLACE FUNCTION public.handle_new_message_push_notification()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -52,7 +69,6 @@ BEGIN
           AND cs.user_id != NEW.sender_id
     LOOP
         -- SKIP notification if the user is currently viewing THIS specific conversation
-        -- (Presence updated within the last 60 seconds)
         IF EXISTS (
             SELECT 1
             FROM public.active_conversations ac
@@ -83,18 +99,5 @@ BEGIN
     END LOOP;
 
     RETURN NEW;
-END;
-$$;
-
--- 7. Cleanup Job (Background/Maintenance)
--- While the trigger handles stale rows, this keeps the table small
-CREATE OR REPLACE FUNCTION public.cleanup_stale_active_conversations()
-RETURNS VOID
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-BEGIN
-    DELETE FROM public.active_conversations
-    WHERE updated_at < NOW() - INTERVAL '5 minutes';
 END;
 $$;

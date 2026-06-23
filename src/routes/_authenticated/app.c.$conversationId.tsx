@@ -173,7 +173,7 @@ function ChatPage() {
     };
   }, [updatePres]);
 
-  // Presence heartbeat & Active Conversation tracking
+  // Presence heartbeat & Active Conversation tracking (Instant Cleanup focus)
   useEffect(() => {
     if (!meId || !conversationId) return;
 
@@ -202,19 +202,19 @@ function ChatPage() {
       }
     };
 
-    // Initial presence
+    // 1. Immediate upsert on mount if active
     if (document.visibilityState === 'visible' && document.hasFocus()) {
       upsertPresence();
     }
 
-    // Heartbeat every 20s
+    // 2. Heartbeat every 20s (as secondary/safety mechanism)
     const heartbeatInterval = setInterval(() => {
       if (document.visibilityState === 'visible' && document.hasFocus()) {
         upsertPresence();
       }
     }, 20000);
 
-    // Lifecycle Listeners
+    // 3. Lifecycle Listeners for instant response
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         upsertPresence();
@@ -230,6 +230,7 @@ function ChatPage() {
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
 
+    // 4. Instant cleanup on navigation/unmount
     return () => {
       clearInterval(heartbeatInterval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
