@@ -15,7 +15,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.getcapacitor.BridgeActivity;
@@ -25,7 +24,6 @@ public class MainActivity extends BridgeActivity {
     private View offlineLayout;
     private WebView webView;
     private TextView descriptionText;
-    private Button retryButton;
     private Handler handler = new Handler(Looper.getMainLooper());
     private boolean isErrorShown = false;
     private boolean isPageLoaded = false;
@@ -38,9 +36,6 @@ public class MainActivity extends BridgeActivity {
 
         // 1. After super.onCreate, the bridge and its WebView are ready
         webView = this.bridge.getWebView();
-        
-        // CRITICAL: Prevent white flashes by making the WebView itself dark
-        webView.setBackgroundColor(getResources().getColor(R.color.splashBackground));
 
         // 2. Safely find the root view of the activity to overlay our offline layout
         // Capacitor uses its own layout, so we inject directly into the decor view's
@@ -53,28 +48,8 @@ public class MainActivity extends BridgeActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
         descriptionText = offlineLayout.findViewById(R.id.offline_description);
-        retryButton = offlineLayout.findViewById(R.id.btn_retry);
 
-        // 3. Setup Retry Logic
-        retryButton.setOnClickListener(v -> {
-            android.util.Log.d("Gushu", "Restarting App...");
-            if (isNetworkAvailable()) {
-                android.content.Intent intent = getBaseContext().getPackageManager()
-                        .getLaunchIntentForPackage(getBaseContext().getPackageName());
-                if (intent != null) {
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                    finish();
-                    Runtime.getRuntime().exit(0);
-                }
-            } else {
-                Toast.makeText(this, "No internet connection available.", Toast.LENGTH_SHORT).show();
-            }
-        });
-
-        // 4. Setup Custom WebView Error Handling
+        // 3. Setup Custom WebView Error Handling
         setupWebView();
 
         // 5. Setup Connectivity Monitoring (Automatic Recovery)
@@ -88,21 +63,8 @@ public class MainActivity extends BridgeActivity {
         // Inject our client into the bridge's WebView
         webView.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // Let the bridge handle its own URLs (capacitor://, http://localhost, etc)
-                return bridge.launchIntent(request.getUrl());
-            }
-
-            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                
-                // CRITICAL: Only consider page loaded if it's the real app URL
-                // Ignore about:blank, data: urls, etc.
-                if (url == null || url.contains("about:blank") || url.startsWith("data:")) {
-                    return;
-                }
-
                 isPageLoaded = true;
                 if (isErrorShown) {
                     hideOfflineScreen();
@@ -111,22 +73,17 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                // Only handle main frame failures (initial load or navigation)
                 if (request.isForMainFrame()) {
-                    handleHardError(view, "Unable to connect", "Please check your internet connection and try again.");
+                    showOfflineScreen("Unable to connect", "Please check your internet connection and try again.");
                 }
-            }
-
-            @SuppressWarnings("deprecation")
-            @Override
-            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                handleHardError(view, "Unable to connect", "Please check your internet connection and try again.");
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                     WebResourceResponse errorResponse) {
                 if (request.isForMainFrame() && errorResponse.getStatusCode() >= 400) {
-                    handleHardError(view, "Service Unavailable",
+                    showOfflineScreen("Service Unavailable",
                             "The Gushu server is currently unreachable. Please try again later.");
                 }
             }
@@ -134,18 +91,8 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
                     android.net.http.SslError error) {
-                handleHardError(view, "Security Error", "A secure connection to Gushu could not be established.");
+                showOfflineScreen("Security Error", "A secure connection to Gushu could not be established.");
                 handler.cancel();
-            }
-
-            private void handleHardError(WebView view, String title, String desc) {
-                isPageLoaded = false;
-                runOnUiThread(() -> {
-                    showOfflineScreen(title, desc);
-                    view.setVisibility(View.INVISIBLE);
-                    view.stopLoading();
-                    view.loadUrl("about:blank");
-                });
             }
         });
     }
@@ -166,29 +113,18 @@ public class MainActivity extends BridgeActivity {
         isErrorShown = true;
         isPageLoaded = false;
         runOnUiThread(() -> {
-            android.util.Log.d("Gushu", "Showing Offline Screen: " + title);
-            
             TextView titleView = offlineLayout.findViewById(R.id.offline_title);
-            if (titleView != null) titleView.setText(title);
-            if (descriptionText != null) descriptionText.setText(description);
-            
-            // Ensure the layout is truly at the front and has max elevation
-            offlineLayout.bringToFront();
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-                offlineLayout.setElevation(100f);
-            }
+            titleView.setText(title);
+            descriptionText.setText(description);
             offlineLayout.setVisibility(View.VISIBLE);
-            offlineLayout.setAlpha(1f);
-            
-            // Force WebView to GONE to ensure the native screen is all that remains
-            webView.setVisibility(View.GONE);
+            // Use INVISIBLE instead of GONE so the WebView stays in the view hierarchy
+            webView.setVisibility(View.INVISIBLE);
         });
     }
 
     private void hideOfflineScreen() {
         isErrorShown = false;
         runOnUiThread(() -> {
-            android.util.Log.d("Gushu", "Hiding Offline Screen");
             offlineLayout.setVisibility(View.GONE);
             webView.setVisibility(View.VISIBLE);
         });
@@ -204,7 +140,9 @@ public class MainActivity extends BridgeActivity {
 
         runOnUiThread(() -> {
             // Give user immediate feedback
-            Toast.makeText(this, "Trying to reconnect... If app does not open even after internet try restarting the app.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,
+                    "Trying to reconnect... If app does not open even after internet try restarting the app.",
+                    Toast.LENGTH_SHORT).show();
             android.util.Log.d("Gushu", "Reloading App...");
 
             // Ensure WebView is invisible (hiding the old error page) but visible soon
@@ -237,7 +175,9 @@ public class MainActivity extends BridgeActivity {
                 // Connection is back!
                 if (isErrorShown) {
                     runOnUiThread(() -> {
-                        Toast.makeText(MainActivity.this, "Network detected. Refreshing... If app does not opens try restarting the app.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this,
+                                "Network detected. Refreshing... If app does not opens try restarting the app.",
+                                Toast.LENGTH_SHORT).show();
                     });
 
                     handler.postDelayed(() -> {
