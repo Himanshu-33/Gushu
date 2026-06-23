@@ -44,33 +44,36 @@ export const listMessages = createServerFn({ method: "POST" })
     // 2. OR Timer hasn't expired since first read: (first_read_at + user_expiry_seconds) > now
     // 3. OR "After Viewing" (0s) AND haven't exited since first read: (last_exit_at IS NULL OR last_exit_at < first_read_at)
     
-    let visibilityFilter = `first_read_at.is.null`;
+    let visibilityFilter: string | null = `first_read_at.is.null`;
     const v_expiry_seconds = userSettings?.expiry_seconds;
     
     if (v_expiry_seconds !== null && v_expiry_seconds !== undefined) {
       if (v_expiry_seconds > 0) {
         const cutoffDate = new Date(now - v_expiry_seconds * 1000).toISOString();
-        visibilityFilter = `or(first_read_at.is.null,first_read_at.gt.${cutoffDate})`;
+        visibilityFilter = `first_read_at.is.null,first_read_at.gt.${cutoffDate}`;
       } else if (v_expiry_seconds === 0) {
         // "After Viewing" - hide if user has exited since reading
         if (userSettings.last_exit_at) {
-          visibilityFilter = `or(first_read_at.is.null,first_read_at.gt.${userSettings.last_exit_at})`;
+          visibilityFilter = `first_read_at.is.null,first_read_at.gt.${userSettings.last_exit_at}`;
         } else {
-          visibilityFilter = `true`; // Shown until they exit the first time
+          visibilityFilter = null; // Shown until they exit the first time
         }
       }
     } else {
-      visibilityFilter = `true`; // Never expire
+      visibilityFilter = null; // Never expire
     }
 
     // Part A: Visible messages according to user settings
     let primaryQuery = supabase
       .from("messages")
       .select("*, profiles!deleted_by_id(username, display_name)")
-      .eq("conversation_id", data.conversationId)
-      .or(visibilityFilter)
-      .order("created_at", { ascending: true })
-      .limit(500);
+      .eq("conversation_id", data.conversationId);
+
+    if (visibilityFilter) {
+      primaryQuery = primaryQuery.or(visibilityFilter);
+    }
+
+    primaryQuery = primaryQuery.order("created_at", { ascending: true }).limit(500);
 
     if (userSettings?.cleared_at) {
       primaryQuery = primaryQuery.gt("created_at", userSettings.cleared_at);
