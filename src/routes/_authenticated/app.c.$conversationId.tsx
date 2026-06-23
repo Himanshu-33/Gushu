@@ -252,7 +252,7 @@ function ChatPage() {
       window.removeEventListener("blur", handleBlur);
       removePresence();
       
-      // Update session exit time for "After Viewing" logic
+      // Commit view-once expiration on departure
       exitMsg({ data: { conversationId } }).catch(() => {});
     };
   }, [meId, conversationId]);
@@ -386,30 +386,23 @@ function ChatPage() {
               
               const now = Date.now();
 
-              // 1. If not yet read by recipient (other user), always show to sender
-              if (!m.first_read_at) return true;
+              // In the new static model, we rely strictly on expires_at.
+              // If expires_at is NULL, it's either unread or "Never" active.
+              if (!m.expires_at) return true;
               
-              const firstRead = new Date(m.first_read_at).getTime();
-
-              // 2. Check current user's (viewer's) expiry setting
-              const v_expiry_seconds = settings?.expiry_seconds;
-
-              if (v_expiry_seconds !== null && v_expiry_seconds !== undefined) {
-                if (v_expiry_seconds > 0) {
-                  // Timed expiry: first_read + timer
-                  return (firstRead + v_expiry_seconds * 1000) > now;
-                } else if (v_expiry_seconds === 0) {
-                  // "After Viewing": hide if user has exited since it was first read
-                  if (settings?.last_exit_at) {
-                    const lastExit = new Date(settings.last_exit_at).getTime();
-                    return lastExit < firstRead;
-                  }
-                  return true; // Not yet exited since reading
-                }
+              return new Date(m.expires_at).getTime() > now;
+            }).map((m: any, idx: number) => {
+              if (m.message_type === "system") {
+                return (
+                  <div key={m.id} className="flex justify-center my-6">
+                    <span className="px-4 py-1.5 bg-neutral-800/40 backdrop-blur-sm border border-white/5 text-neutral-400 text-[10px] rounded-full uppercase tracking-widest font-semibold shadow-xl">
+                      {m.content}
+                    </span>
+                  </div>
+                );
               }
 
-              return true; // Never expire
-            }).map((m: any, idx: number) => (
+              return (
               <div 
                 key={m.id} 
                 className={cn(
@@ -426,7 +419,8 @@ function ChatPage() {
                   theme={theme}
                 />
               </div>
-            ))}
+            );
+          })}
             {isTyping && <TypingBubble />}
             {msgs.data && msgs.data.length === 0 && !msgs.isLoading && (
               <div className="flex h-full min-h-[200px] items-center justify-center text-center text-sm text-muted-foreground">

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const messageKind = z.enum(["text", "image", "video", "file", "audio"]);
+const messageKind = z.enum(["text", "image", "video", "file", "audio", "system"]);
 
 export const listMessages = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -38,42 +38,20 @@ export const listMessages = createServerFn({ method: "POST" })
     const nowString = new Date().toISOString();
     const now = Date.now();
 
-    // 2. Build the dynamic visibility filter logic
+    // 2. Simple Visibility logic based strictly on expires_at
     // Messages are shown if:
-    // 1. Not read yet (first_read_at IS NULL)
-    // 2. OR Timer hasn't expired since first read: (first_read_at + user_expiry_seconds) > now
-    // 3. OR "After Viewing" (0s) AND haven't exited since first read: (last_exit_at IS NULL OR last_exit_at < first_read_at)
-    
-    let visibilityFilter: string | null = `first_read_at.is.null`;
-    const v_expiry_seconds = userSettings?.expiry_seconds;
-    
-    if (v_expiry_seconds !== null && v_expiry_seconds !== undefined) {
-      if (v_expiry_seconds > 0) {
-        const cutoffDate = new Date(now - v_expiry_seconds * 1000).toISOString();
-        visibilityFilter = `first_read_at.is.null,first_read_at.gt.${cutoffDate}`;
-      } else if (v_expiry_seconds === 0) {
-        // "After Viewing" - hide if user has exited since reading
-        if (userSettings.last_exit_at) {
-          visibilityFilter = `first_read_at.is.null,first_read_at.gt.${userSettings.last_exit_at}`;
-        } else {
-          visibilityFilter = null; // Shown until they exit the first time
-        }
-      }
-    } else {
-      visibilityFilter = null; // Never expire
-    }
+    // 1. expires_at IS NULL (not yet read or "Never" setting)
+    // 2. OR expires_at > now
+    const visibilityFilter = `or(expires_at.is.null,expires_at.gt.${nowString})`;
 
     // Part A: Visible messages according to user settings
     let primaryQuery = supabase
       .from("messages")
       .select("*, profiles!deleted_by_id(username, display_name)")
-      .eq("conversation_id", data.conversationId);
-
-    if (visibilityFilter) {
-      primaryQuery = primaryQuery.or(visibilityFilter);
-    }
-
-    primaryQuery = primaryQuery.order("created_at", { ascending: true }).limit(500);
+      .eq("conversation_id", data.conversationId)
+      .or(visibilityFilter)
+      .order("created_at", { ascending: true })
+      .limit(500);
 
     if (userSettings?.cleared_at) {
       primaryQuery = primaryQuery.gt("created_at", userSettings.cleared_at);
@@ -266,60 +244,48 @@ export const markRead = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     
     // 1. Mark incoming messages as read AND set first_read_at if recipient is someone else
-    const now = new Date().toISOString();
-    const { data: updatedIncoming, error: updateError } = await supabase
-      .from("messages")
-      .update({ 
-        read_at: now,
-        first_read_at: now // set it only if it's currently NULL by table definition? 
-                           // Actually, let's use a COALESCE logic in the update if possible,
-                           // but safer to just set it. The trigger can handle ensuring it doesn't change.
-      } as any)
+    const nowString = new Date().toISOString();
+    const now = new Date();
+
+    // Fetch conversation's shared expiry setting
+    const { data: conv } = await (supabase
+      .from("conversations") as any)
+      .select("expiry_seconds")
+      .eq("id", data.conversationId)
+      .single();
+
+    const sharedExpiry = conv?.expiry_seconds;
+
+    // 2. Process incoming unread messages
+    // We fetch them first to calculate individual expires_at values
+    const { data: unreadRows } = await (supabase
+      .from("messages") as any)
+      .select("id, created_at, sender_id, first_read_at, expires_at, disappear_after_view")
       .eq("conversation_id", data.conversationId)
       .neq("sender_id", userId)
-      .is("read_at", null)
-      .select("id, disappear_after_view");
+      .is("read_at", null);
 
-    if (updateError) throw new Error(updateError.message);
-
-    // 2. Identify view-once messages to delete. 
-    // This includes:
-    // - Incoming messages that were JUST marked as read
-    // - MY OWN view-once messages that I'm now viewing (to ensure they disappear for me too)
-    const viewOnceIncoming = updatedIncoming?.filter(m => m.disappear_after_view).map(m => m.id) ?? [];
-    
-    const { data: myViewOnceUnread } = await supabase
-      .from("messages")
-      .select("id")
-      .eq("conversation_id", data.conversationId)
-      .eq("sender_id", userId)
-      .eq("disappear_after_view", true)
-      .is("read_at", null); // We use read_at as a proxy for "not yet processed for deletion"
-
-    const myViewOnceIds = myViewOnceUnread?.map(m => m.id) ?? [];
-    const allToDelete = Array.from(new Set([...viewOnceIncoming, ...myViewOnceIds]));
-
-    if (allToDelete.length > 0) {
-      // 3. Mark my own as "processed" by setting read_at (effectively deleting them next)
-      // Actually, we can just delete them all directly.
-      
-      // Fetch paths for storage cleanup
-      const { data: mediaToDelete } = await supabase
-        .from("messages")
-        .select("media_path")
-        .in("id", allToDelete)
-        .not("media_path", "is", null);
-
-      if (mediaToDelete && mediaToDelete.length > 0) {
-        const paths = mediaToDelete.map((m: any) => m.media_path).filter(Boolean);
-        if (paths.length > 0) {
-          await supabase.storage.from("chat-media").remove(paths);
+    if (unreadRows && unreadRows.length > 0) {
+      for (const msg of unreadRows) {
+        const updateData: any = { read_at: nowString };
+        
+        // Timer only starts on the FIRST read event
+        if (!msg.first_read_at) {
+          updateData.first_read_at = nowString;
+          
+          // Calculate permanent absolute expires_at if a timer is active
+          if (sharedExpiry && sharedExpiry > 0) {
+            updateData.expires_at = new Date(now.getTime() + sharedExpiry * 1000).toISOString();
+          }
         }
-      }
 
-      // Permanent delete from database
-      await supabase.from("messages").delete().in("id", allToDelete);
+        await (supabase.from("messages") as any).update(updateData).eq("id", msg.id);
+      }
     }
+
+    // 3. Manual deletion logic for "After Viewing" mode (now integrated into visibility / exit)
+    // Actually, view-once messages will get their expires_at set in commit_view_once_expiration 
+    // when the user exits. 
 
     return { ok: true };
   });

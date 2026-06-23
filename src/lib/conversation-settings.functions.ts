@@ -7,13 +7,18 @@ export const getConversationSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const [settingsRes] = await Promise.all([
+    const [settingsRes, convRes] = await Promise.all([
       context.supabase
         .from("conversation_settings")
         .select("*")
         .eq("conversation_id", data.conversationId)
         .eq("user_id", context.userId)
         .maybeSingle(),
+      context.supabase
+        .from("conversations")
+        .select("expiry_seconds")
+        .eq("id", data.conversationId)
+        .maybeSingle()
     ]);
 
     let row = settingsRes.data;
@@ -37,7 +42,10 @@ export const getConversationSettings = createServerFn({ method: "POST" })
       row = newRow;
     }
 
-    return row as any;
+    return {
+      ...(row as any),
+      expiry_seconds: (convRes.data as any)?.expiry_seconds ?? null
+    };
   });
 
 export const setConversationPin = createServerFn({ method: "POST" })
@@ -196,17 +204,48 @@ export const setConversationExpiry = createServerFn({ method: "POST" })
     z.object({
       conversationId: z.string().uuid(),
       seconds: z.number().nullable(),
-    }).parse(input),
-  )
+    }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
-      .from("conversation_settings")
-      .upsert({
+    // 1. Fetch current profile for system message
+    const { data: profile } = await context.supabase
+      .from("profiles")
+      .select("display_name, username")
+      .eq("id", context.userId)
+      .single();
+
+    const name = profile?.display_name || profile?.username || "Someone";
+    
+    // 2. Format duration for message
+    let durationLabel = "Never";
+    if (data.seconds === 0) durationLabel = "After Viewing";
+    else if (data.seconds === 3600) durationLabel = "1 Hour";
+    else if (data.seconds === 86400) durationLabel = "24 Hours";
+    else if (data.seconds === 604800) durationLabel = "7 Days";
+
+    const systemText = data.seconds === null 
+      ? `${name} disabled disappearing messages.`
+      : `${name} changed disappearing messages to ${durationLabel}.`;
+
+    // 3. Update Shared Conversation Setting
+    const { error: updateError } = await (context.supabase
+      .from("conversations") as any)
+      .update({ expiry_seconds: data.seconds })
+      .eq("id", data.conversationId);
+    
+    if (updateError) throw new Error(updateError.message);
+
+    // 4. Insert System Message
+    const { error: msgError } = await (context.supabase
+      .from("messages") as any)
+      .insert({
         conversation_id: data.conversationId,
-        user_id: context.userId,
-        expiry_seconds: data.seconds,
-      } as any, { onConflict: "conversation_id,user_id" });
-    if (error) throw new Error(error.message);
+        sender_id: context.userId,
+        content: systemText,
+        message_type: "system",
+      });
+
+    if (msgError) throw new Error(msgError.message);
+    
     return { ok: true };
   });
 
@@ -214,7 +253,7 @@ export const updateLastExit = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await (context.supabase.rpc as any)("update_last_exit", {
+    const { error } = await (context.supabase.rpc as any)("commit_view_once_expiration", {
       _conv_id: data.conversationId,
     });
     if (error) throw new Error(error.message);
