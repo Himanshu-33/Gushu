@@ -1,55 +1,58 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/offline_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/splashBackground"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="40dp"
+    android:background="#0B0B13"
+    android:padding="24dp"
     android:visibility="gone">
 
-    <ImageView
-        android:id="@+id/offline_logo"
-        android:layout_width="100dp"
-        android:layout_height="100dp"
-        android:layout_marginBottom="48dp"
-        android:src="@drawable/gushu" />
-
-    <TextView
-        android:id="@+id/offline_title"
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
-        android:text="Unable to connect"
-        android:textColor="@android:color/white"
-        android:textSize="26sp"
-        android:letterSpacing="-0.03" />
-
-    <TextView
-        android:id="@+id/offline_description"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="56dp"
+        android:layout_centerInParent="true"
         android:gravity="center"
-        android:maxWidth="300dp"
-        android:text="Please check your network connection.\n\nTry restarting the app manually when internet comes."
-        android:textColor="@color/textMute"
-        android:textSize="17sp"
-        android:fontFamily="sans-serif-medium"
-        android:lineSpacingExtra="6dp" />
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/offline_logo"
+            android:layout_width="100dp"
+            android:layout_height="100dp"
+            android:layout_marginBottom="40dp"
+            android:src="@drawable/gushu" />
+
+        <TextView
+            android:id="@+id/offline_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Unable to connect"
+            android:textColor="#FFFFFF"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/offline_description"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:maxWidth="280dp"
+            android:text="Please check your network connection.\n\nTry restarting the app manually when internet comes."
+            android:textColor="#94A3B8"
+            android:textSize="17sp" />
+
+    </LinearLayout>
 
     <TextView
         android:id="@+id/offline_footer"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="80dp"
-        android:alpha="0.25"
-        android:text="Gushu Secure Messenger"
-        android:textColor="@android:color/white"
-        android:textSize="11sp"
-        android:textAllCaps="true"
-        android:letterSpacing="0.4"
-        android:fontFamily="sans-serif-light" />
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginBottom="40dp"
+        android:alpha="0.3"
+        android:text="GUSHU MESSENGER"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp"
+        android:letterSpacing="0.4" />
 
-</LinearLayout>
+</RelativeLayout>

@@ -146,31 +146,33 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             android.util.Log.d("Gushu", "Attempting to show Offline Screen: " + title);
             
+            // 1. Dynamic Injection Check: Ensure we aren't orphaned
+            ViewGroup currentRoot = (ViewGroup) getWindow().getDecorView().findViewById(android.R.id.content);
+            if (offlineLayout.getParent() == null && currentRoot != null) {
+                currentRoot.addView(offlineLayout, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            
+            // 2. Refresh UI Components
             TextView titleView = offlineLayout.findViewById(R.id.offline_title);
             if (titleView != null) titleView.setText(title);
             if (descriptionText != null) descriptionText.setText(description);
             
-            // 1. Force the layout to the absolute front of the activity
+            // 3. Force to absolute front
             offlineLayout.bringToFront();
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
                 offlineLayout.setElevation(200f);
             }
-            
-            // 2. Ensure everything in the hierarchy is VISIBLE and has full ALPHA
             offlineLayout.setVisibility(View.VISIBLE);
             offlineLayout.setAlpha(1.0f);
-            offlineLayout.requestLayout(); // Force a re-layout to be sure
+            offlineLayout.requestLayout(); 
             
-            // 3. Hide the WebView completely to make sure native is visible
-            webView.setVisibility(View.GONE);
+            // 4. Stop and Hide WebView
             webView.stopLoading();
+            webView.setVisibility(View.GONE);
             
-            android.util.Log.d("Gushu", "Offline Screen should now be visible over GONE WebView");
-            
-            // Give a quick toast for confirmation if screen appears black
-            if (title.equals("Security Error")) {
-                 Toast.makeText(this, title + ": " + description, Toast.LENGTH_LONG).show();
-            }
+            android.util.Log.d("Gushu", "Offline Screen injected and visible");
         });
     }
 
