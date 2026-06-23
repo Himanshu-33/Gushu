@@ -45,19 +45,13 @@ export const usePushNotifications = (userId: string | undefined) => {
         localStorage.setItem("fcm_token", token);
 
         const info = await Device.getInfo();
-        const { error } = await supabase
-          .from('user_push_tokens' as any)
-          .upsert(
-            {
-              user_id: userId,
-              token: token,
-              device_type: info.platform === 'android' ? 'android' : info.platform === 'ios' ? 'ios' : 'web',
-            },
-            { onConflict: 'token' }
-          );
+        const { error } = await supabase.rpc('register_push_token' as any, {
+          p_token: token,
+          p_device_type: info.platform === 'android' ? 'android' : info.platform === 'ios' ? 'ios' : 'web'
+        });
 
         if (error) {
-          console.error('Error saving push token to Supabase:', error);
+          console.error('Error registering push token via RPC:', error);
         }
       } catch (error) {
         console.error('Error in saveToken:', error);

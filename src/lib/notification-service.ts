@@ -206,20 +206,14 @@ async function registerPushNotifications(userId: string) {
     // Get device info
     const info = await Device.getInfo();
     
-    // Store token in Supabase
-    // We use token as the conflict target to ensure one token -> one user mapping
-    const { error } = await supabase
-      .from("user_push_tokens" as any)
-      .upsert({
-        user_id: userId,
-        token: token.value,
-        device_type: info.platform // 'android' or 'ios'
-      }, {
-        onConflict: "token"
-      });
+    // Register token via RPC to handle ownership transfer server-side
+    const { error } = await supabase.rpc("register_push_token" as any, {
+      p_token: token.value,
+      p_device_type: info.platform // 'android' or 'ios'
+    });
 
     if (error) {
-      console.error("Error storing push token:", error);
+      console.error("Error registering push token:", error);
     }
   });
 
@@ -252,20 +246,19 @@ export async function unregisterPushNotifications() {
   try {
     const token = localStorage.getItem("fcm_token");
     if (token) {
-      console.log("Removing push token from database:", token);
-      const { error } = await supabase
-        .from("user_push_tokens" as any)
-        .delete()
-        .eq("token", token);
+      console.log("Unregistering push token via RPC:", token);
+      const { error } = await supabase.rpc("unregister_push_token" as any, {
+        p_token: token
+      });
       
       if (error) {
-        console.error("Error deleting push token from DB:", error);
+        console.error("Error unregistering push token:", error);
       }
       
       localStorage.removeItem("fcm_token");
     }
 
-    // Stop listening and unregister from service if possible
+    // Stop listening
     await PushNotifications.removeAllListeners();
     console.log("Push notifications cleanup complete");
   } catch (error) {
