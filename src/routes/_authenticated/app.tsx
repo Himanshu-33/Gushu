@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, useNavigate, useParams } from "@tanstack
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { LogOut, Settings as SettingsIcon, Shield, CircleAlert as AlertCircle } from "lucide-react";
+import { LogOut, Settings as SettingsIcon, Shield, CircleAlert as AlertCircle, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo, Wordmark } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -190,6 +190,15 @@ function AppShell() {
             </Link>
             <div className="flex items-center gap-1">
               <ThemeToggle />
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                onClick={() => window.location.reload()} 
+                className="text-muted-foreground hover:text-foreground hover:bg-muted"
+                aria-label="Refresh page"
+              >
+                <RefreshCw className="size-4" />
+              </Button>
               <Link to="/settings">
                 <Button variant="ghost" size="icon" aria-label="Settings" className="text-muted-foreground hover:text-foreground hover:bg-muted">
                   <SettingsIcon className="size-4" />

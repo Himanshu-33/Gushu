@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, LogOut, MoveVertical as MoreVertical, EyeOff, Eye, Lock, StickyNote, Settings as SettingsIcon, Loader2 } from "lucide-react";
+import { ArrowLeft, LogOut, MoveVertical as MoreVertical, EyeOff, Eye, Lock, StickyNote, Settings as SettingsIcon, Loader2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar } from "@/components/avatar";
 import { ProfileView } from "@/components/profile-view";
@@ -292,6 +292,17 @@ export function ChatHeader({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+
+          {/* Refresh button */}
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={() => window.location.reload()} 
+            className="size-8 text-muted-foreground sm:size-9"
+            aria-label="Refresh chat"
+          >
+            <RefreshCw className="size-4" />
+          </Button>
 
           {/* 3-dot menu button */}
           <Button
