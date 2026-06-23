@@ -139,6 +139,11 @@ function ChatPage() {
           queryClient.invalidateQueries({ queryKey: ["conv-settings", conversationId] });
         },
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "message_saves", filter: `conversation_id=eq.${conversationId}` },
+        () => debounceInvalidation(queryClient, [["messages", conversationId]]),
+      )
       .subscribe();
 
     realtimeRef.current = ch;
@@ -363,7 +368,7 @@ function ChatPage() {
                 </button>
               </div>
             )}
-            {msgs.data?.map((m, idx) => (
+            {msgs.data?.map((m: any, idx: number) => (
               <div 
                 key={m.id} 
                 className={cn(
