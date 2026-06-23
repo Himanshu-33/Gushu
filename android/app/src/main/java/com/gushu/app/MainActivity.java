@@ -36,6 +36,9 @@ public class MainActivity extends BridgeActivity {
 
         // 1. After super.onCreate, the bridge and its WebView are ready
         webView = this.bridge.getWebView();
+        
+        // CRITICAL: Prevent white flashes by making the WebView itself dark
+        webView.setBackgroundColor(getResources().getColor(R.color.splashBackground));
 
         // 2. Safely find the root view of the activity to overlay our offline layout
         // Capacitor uses its own layout, so we inject directly into the decor view's
@@ -63,8 +66,21 @@ public class MainActivity extends BridgeActivity {
         // Inject our client into the bridge's WebView
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // Let the bridge handle its own URLs (capacitor://, http://localhost, etc)
+                return bridge.launchIntent(request.getUrl());
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                
+                // CRITICAL: Only consider page loaded if it's the real app URL
+                // Ignore about:blank, data: urls, etc.
+                if (url == null || url.contains("about:blank") || url.startsWith("data:")) {
+                    return;
+                }
+
                 isPageLoaded = true;
                 if (isErrorShown) {
                     hideOfflineScreen();
@@ -73,17 +89,22 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                // Only handle main frame failures (initial load or navigation)
                 if (request.isForMainFrame()) {
-                    showOfflineScreen("Unable to connect", "Please check your internet connection and try again.");
+                    handleHardError(view, "Unable to connect", "Please check your internet connection.");
                 }
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                handleHardError(view, "Unable to connect", "Please check your internet connection.");
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                     WebResourceResponse errorResponse) {
                 if (request.isForMainFrame() && errorResponse.getStatusCode() >= 400) {
-                    showOfflineScreen("Service Unavailable",
+                    handleHardError(view, "Service Unavailable",
                             "The Gushu server is currently unreachable. Please try again later.");
                 }
             }
@@ -91,8 +112,18 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
                     android.net.http.SslError error) {
-                showOfflineScreen("Security Error", "A secure connection to Gushu could not be established.");
+                handleHardError(view, "Security Error", "A secure connection to Gushu could not be established.");
                 handler.cancel();
+            }
+
+            private void handleHardError(WebView view, String title, String desc) {
+                isPageLoaded = false;
+                runOnUiThread(() -> {
+                    showOfflineScreen(title, desc);
+                    view.setVisibility(View.INVISIBLE);
+                    view.stopLoading();
+                    view.loadUrl("about:blank");
+                });
             }
         });
     }
@@ -114,10 +145,17 @@ public class MainActivity extends BridgeActivity {
         isPageLoaded = false;
         runOnUiThread(() -> {
             TextView titleView = offlineLayout.findViewById(R.id.offline_title);
-            titleView.setText(title);
-            descriptionText.setText(description);
+            if (titleView != null) titleView.setText(title);
+            if (descriptionText != null) descriptionText.setText(description);
+            
+            // Critical: Ensure layout is on top and visible
+            offlineLayout.bringToFront();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                offlineLayout.setElevation(100f);
+            }
             offlineLayout.setVisibility(View.VISIBLE);
-            // Use INVISIBLE instead of GONE so the WebView stays in the view hierarchy
+            
+            // Hide the webview content
             webView.setVisibility(View.INVISIBLE);
         });
     }
