@@ -34,25 +34,24 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // 1. Path: Use activity_main.xml so we can control the WebView container
-        setContentView(R.layout.activity_main);
-        
         super.onCreate(savedInstanceState);
 
-        // 2. After super.onCreate, the bridge is ready
+        // 1. After super.onCreate, the bridge and its WebView are ready
         webView = this.bridge.getWebView();
         
-        // 3. Find the main container from activity_main.xml and add offline layout
-        ViewGroup mainContent = findViewById(R.id.main_content);
+        // 2. Safely find the root view of the activity to overlay our offline layout
+        // Capacitor uses its own layout, so we inject directly into the decor view's content
+        ViewGroup rootView = (ViewGroup) getWindow().getDecorView().findViewById(android.R.id.content);
+        
         offlineLayout = getLayoutInflater().inflate(R.layout.layout_offline, null);
-        mainContent.addView(offlineLayout, new ViewGroup.LayoutParams(
+        rootView.addView(offlineLayout, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         
         descriptionText = offlineLayout.findViewById(R.id.offline_description);
         retryButton = offlineLayout.findViewById(R.id.btn_retry);
 
-        // 4. Setup Retry Logic
+        // 3. Setup Retry Logic
         retryButton.setOnClickListener(v -> {
             android.util.Log.d("Gushu", "Retry button clicked");
             if (isNetworkAvailable()) {
