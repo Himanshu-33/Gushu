@@ -92,7 +92,8 @@ let globalCleanupFn: (() => void) | null = null;
 
 export function subscribeToMessageNotifications(
   userId: string,
-  onNewMessage: (conversationId: string) => void
+  onNewMessage: (conversationId: string) => void,
+  onUpdate?: (conversationId: string) => void
 ): () => void {
   // Prevent duplicate subscriptions for same user
   if (globalChannel && globalUserId === userId) {
@@ -136,6 +137,7 @@ export function subscribeToMessageNotifications(
           if (settings?.notification_enabled !== false) {
             await showPrivacyNotification(message.conversation_id);
             onNewMessage(message.conversation_id);
+            if (onUpdate) onUpdate(message.conversation_id);
           }
         } catch {
           // Silent fail - don't crash on notification errors
@@ -154,7 +156,10 @@ export function subscribeToMessageNotifications(
 }
 
 // Initialize notifications globally on app load
-export function initializeGlobalNotifications(userId: string): () => void {
+export function initializeGlobalNotifications(
+  userId: string,
+  onUpdate?: (conversationId: string) => void
+): () => void {
   if (globalCleanupFn) {
     globalCleanupFn();
     globalCleanupFn = null;
@@ -170,7 +175,7 @@ export function initializeGlobalNotifications(userId: string): () => void {
 
   globalCleanupFn = subscribeToMessageNotifications(userId, (conversationId) => {
     console.log("New message notification for:", conversationId);
-  });
+  }, onUpdate);
 
   return globalCleanupFn;
 }

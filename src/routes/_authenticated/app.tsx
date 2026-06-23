@@ -82,11 +82,9 @@ function AppShell() {
   // Initialize global notifications once per user
   useEffect(() => {
     if (!me?.id) return;
-    if (notifCleanupRef.current) {
-      notifCleanupRef.current();
-      notifCleanupRef.current = null;
-    }
-    notifCleanupRef.current = initializeGlobalNotifications(me.id);
+    notifCleanupRef.current = initializeGlobalNotifications(me.id, () => {
+      debounceInvalidation(queryClient, [["conversations"], ["messages"]]);
+    });
     return () => {
       if (notifCleanupRef.current) {
         notifCleanupRef.current();

@@ -97,7 +97,15 @@ BEGIN
       -- Always include hidden chats in RPC (management view needs them)
       COALESCE(s.is_hidden, false) = true
       OR 
-      -- Filter by removed_at (hiding until new message arrives)
-      (s.removed_at IS NULL OR mc.last_message_at > s.removed_at)
+      -- Show if it hasn't been removed, OR if there is new activity,
+      -- OR if there are UNREAD messages (safety override for disappearance)
+      s.removed_at IS NULL 
+      OR mc.last_message_at > s.removed_at
+      OR EXISTS (
+        SELECT 1 FROM public.messages m 
+        WHERE m.conversation_id = mc.id 
+          AND m.read_at IS NULL 
+          AND m.sender_id <> v_user_id
+      )
     );
 END $$;
