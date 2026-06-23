@@ -191,7 +191,7 @@ export function ChatSettingsPanel({
     try {
       await expiryFn({ data: { conversationId, seconds } });
       onSettingsChange({ expiry_seconds: seconds });
-      toast.success(seconds ? "Auto-delete timer set" : "Auto-delete disabled");
+      toast.success(seconds !== null ? "Auto-delete timer set" : "Auto-delete disabled");
     } catch (e: any) {
       toast.error(e?.message ?? "Failed");
     }
