@@ -161,17 +161,19 @@ public class MainActivity extends BridgeActivity {
         connectivityManager.registerNetworkCallback(networkRequest, new ConnectivityManager.NetworkCallback() {
             @Override
             public void onAvailable(Network network) {
-                // The user requested that WHENEVER internet is restored, the app automatically restarts.
-                // We add a small delay to ensure the OS has fully established the data connection.
-                runOnUiThread(() -> {
-                    Toast.makeText(MainActivity.this, "Connection restored. Restarting Gushu...", Toast.LENGTH_SHORT).show();
-                });
-                
-                handler.postDelayed(() -> {
-                    if (isNetworkAvailable()) {
-                        restartApp();
-                    }
-                }, 1500); 
+                // To prevent an infinite restart loop, we ONLY restart automatically 
+                // if the error screen is currently visible (i.e., we are stuck offline).
+                if (isErrorShown) {
+                    runOnUiThread(() -> {
+                        Toast.makeText(MainActivity.this, "Connection restored. Restarting Gushu...", Toast.LENGTH_SHORT).show();
+                    });
+                    
+                    handler.postDelayed(() -> {
+                        if (isNetworkAvailable()) {
+                            restartApp();
+                        }
+                    }, 1500); 
+                }
             }
         });
     }
