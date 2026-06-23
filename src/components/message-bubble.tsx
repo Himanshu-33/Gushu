@@ -229,18 +229,18 @@ export const MessageBubble = memo(function MessageBubble({
     <ContextMenu>
       <div className={cn("group relative flex items-center gap-2 w-full", mine ? "flex-row-reverse" : "flex-row")}>
         <ContextMenuTrigger asChild>
-          <div className={cn("flex-1 flex flex-col", mine ? "items-end" : "items-start")}>
+          <div className={cn("w-full flex flex-col", mine ? "items-end" : "items-start")}>
             {slideOffset !== 0 && (
               <div className={cn("absolute top-1/2 z-10 -translate-y-1/2 text-muted-foreground pointer-events-none", !mine ? "left-2" : "right-2")}>
                 <RotateCcw className="size-4 animate-pulse" />
               </div>
             )}
 
-            <div className={cn("flex flex-col", mine ? "items-end" : "items-start")}>
-              <div className="max-w-[75%] space-y-1">
+            <div className={cn("flex flex-col w-full", mine ? "items-end" : "items-start")}>
+              <div className="max-w-[75%] md:max-w-[70%] space-y-1">
                 <div
                   className={cn(
-                    "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-transform duration-100 select-text cursor-default w-fit min-w-[2.5rem]",
+                    "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-transform duration-100 select-text cursor-default w-fit min-w-[2rem]",
                     bubbleBg, ringColor,
                     mine ? "rounded-tr-md" : "rounded-tl-md",
                   )}
