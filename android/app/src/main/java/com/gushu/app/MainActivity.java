@@ -186,7 +186,7 @@ public class MainActivity extends BridgeActivity {
                 // Connection is back!
                 if (isErrorShown) {
                     runOnUiThread(() -> {
-                        Toast.makeText(MainActivity.this, "Network detected. Refreshing...", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this, "Network detected. Refreshing... If app does not opens try restarting the app.", Toast.LENGTH_SHORT).show();
                     });
 
                     handler.postDelayed(() -> {
