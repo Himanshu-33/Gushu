@@ -262,8 +262,37 @@ export const MessageBubble = memo(function MessageBubble({
             <div className={cn("flex flex-col w-full", mine ? "items-end" : "items-start")}>
               <div className="max-w-[75%] md:max-w-[70%] space-y-1">
                 <div
+                  onClick={async (e) => {
+                    // Don't trigger if selecting text
+                    if (window.getSelection()?.toString()) return;
+                    
+                    // Don't trigger if it's already being handled by media click
+                    if (m.media_path && e.target instanceof Element && e.target.closest('button, a')) return;
+
+                    if (m.is_saved) {
+                      if (m.saved_by_me) {
+                        try {
+                          await unsave({ data: { messageId: m.id } });
+                          onEdited();
+                          toast.success("Message unsaved");
+                        } catch (err: any) {
+                          toast.error(err.message);
+                        }
+                      } else {
+                        toast.info("Saved by other user");
+                      }
+                    } else {
+                      try {
+                        await save({ data: { messageId: m.id } });
+                        onEdited();
+                        toast.success("Message saved");
+                      } catch (err: any) {
+                        toast.error(err.message);
+                      }
+                    }
+                  }}
                   className={cn(
-                    "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-transform duration-100 select-text cursor-default w-fit min-w-[2rem]",
+                    "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-all duration-100 select-text cursor-pointer w-fit min-w-[2rem] active:scale-[0.98] hover:ring-primary/20",
                     bubbleBg, ringColor,
                     mine ? "rounded-tr-md" : "rounded-tl-md",
                     m.is_saved && "pr-8"
