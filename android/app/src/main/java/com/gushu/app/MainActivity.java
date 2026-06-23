@@ -105,24 +105,21 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    handleHardError(view);
-                    showOfflineScreen("Unable to connect", "Please check your internet connection and try again.");
+                    handleHardError(view, "Unable to connect", "Please check your internet connection and try again.");
                 }
             }
 
             @SuppressWarnings("deprecation")
             @Override
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                handleHardError(view);
-                showOfflineScreen("Unable to connect", "Please check your internet connection and try again.");
+                handleHardError(view, "Unable to connect", "Please check your internet connection and try again.");
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                     WebResourceResponse errorResponse) {
                 if (request.isForMainFrame() && errorResponse.getStatusCode() >= 400) {
-                    handleHardError(view);
-                    showOfflineScreen("Service Unavailable",
+                    handleHardError(view, "Service Unavailable",
                             "The Gushu server is currently unreachable. Please try again later.");
                 }
             }
@@ -130,15 +127,16 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
                     android.net.http.SslError error) {
-                handleHardError(view);
-                showOfflineScreen("Security Error", "A secure connection to Gushu could not be established.");
+                handleHardError(view, "Security Error", "A secure connection to Gushu could not be established.");
                 handler.cancel();
             }
 
-            private void handleHardError(WebView view) {
+            private void handleHardError(WebView view, String title, String desc) {
                 isPageLoaded = false;
                 runOnUiThread(() -> {
+                    showOfflineScreen(title, desc);
                     view.setVisibility(View.INVISIBLE);
+                    view.stopLoading();
                     view.loadUrl("about:blank");
                 });
             }
@@ -164,8 +162,12 @@ public class MainActivity extends BridgeActivity {
             TextView titleView = offlineLayout.findViewById(R.id.offline_title);
             titleView.setText(title);
             descriptionText.setText(description);
+            
+            // Ensure it's on top of everything else in the content root
+            offlineLayout.bringToFront();
             offlineLayout.setVisibility(View.VISIBLE);
-            // Use INVISIBLE instead of GONE so the WebView stays in the view hierarchy
+            
+            // Make WebView invisible to ensure the native layer is what user sees
             webView.setVisibility(View.INVISIBLE);
         });
     }
