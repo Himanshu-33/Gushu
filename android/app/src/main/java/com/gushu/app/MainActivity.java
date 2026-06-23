@@ -54,20 +54,9 @@ public class MainActivity extends BridgeActivity {
 
         // 3. Setup Retry Logic
         retryButton.setOnClickListener(v -> {
-            android.util.Log.d("Gushu", "Restarting App...");
-            
-            // Re-verify network before restarting (optional but helpful)
+            android.util.Log.d("Gushu", "Retry button clicked");
             if (isNetworkAvailable()) {
-                android.content.Intent intent = getBaseContext().getPackageManager()
-                    .getLaunchIntentForPackage(getBaseContext().getPackageName());
-                if (intent != null) {
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                    finish();
-                    Runtime.getRuntime().exit(0);
-                }
+                reloadApp();
             } else {
                 Toast.makeText(this, "No internet connection available.", Toast.LENGTH_SHORT).show();
             }
@@ -90,8 +79,7 @@ public class MainActivity extends BridgeActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 isPageLoaded = true;
-                // If we were showing an error, hide it now that we've finished a load
-                if (isErrorShown) {
+                if (!isErrorShown) {
                     hideOfflineScreen();
                 }
             }
