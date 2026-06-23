@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { useServerFn } from "@tanstack/react-start";
-import { clearConversation, toggleConversationHidden, toggleConversationLock } from "@/lib/conversation-settings.functions";
+import { clearConversation, toggleConversationHidden, toggleConversationLock, removeFromInbox } from "@/lib/conversation-settings.functions";
 import { leaveConversation } from "@/lib/conversations.functions";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,6 +48,7 @@ type Item = {
   locked?: boolean;
   hasPin?: boolean;
   cleared_at?: string | null;
+  removed_at?: string | null;
 };
 
 export const ConversationList = memo(function ConversationList({
@@ -65,6 +66,7 @@ export const ConversationList = memo(function ConversationList({
   const leave = useServerFn(leaveConversation);
   const toggleHidden = useServerFn(toggleConversationHidden);
   const toggleLock = useServerFn(toggleConversationLock);
+  const remove = useServerFn(removeFromInbox);
 
   const visible = items.filter((c) => showHidden ? c.hidden : !c.hidden);
 
@@ -95,6 +97,16 @@ export const ConversationList = memo(function ConversationList({
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
     } catch (e: any) {
       toast.error(e?.message ?? "Action failed");
+    }
+  };
+
+  const handleRemove = async (convId: string) => {
+    try {
+      await remove({ data: { conversationId: convId } });
+      toast.success("Removed from inbox");
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to remove chat");
     }
   };
 
@@ -215,11 +227,11 @@ export const ConversationList = memo(function ConversationList({
                       </DropdownMenuItem>
                       <ContextMenuSeparator />
                       <DropdownMenuItem 
-                        onClick={(e) => { e.preventDefault(); handleLeave(c.id); }} 
+                        onClick={(e) => { e.preventDefault(); handleRemove(c.id); }} 
                         className="gap-2 text-red-400 focus:text-red-400 focus:bg-red-400/10"
                       >
-                        <LogOut className="size-4 opacity-70" />
-                        <span>Delete Chat</span>
+                        <Trash2 className="size-4 opacity-70" />
+                        <span>Remove from list</span>
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -237,11 +249,11 @@ export const ConversationList = memo(function ConversationList({
               </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem 
-                onClick={() => handleLeave(c.id)} 
+                onClick={() => handleRemove(c.id)} 
                 className="gap-2 text-red-400 focus:text-red-400 focus:bg-red-400/10"
               >
-                <LogOut className="size-4 opacity-70" />
-                <span>Delete Chat</span>
+                <Trash2 className="size-4 opacity-70" />
+                <span>Remove from list</span>
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>

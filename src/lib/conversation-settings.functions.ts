@@ -142,6 +142,24 @@ export const clearConversation = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const removeFromInbox = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("conversation_settings")
+      .upsert(
+        {
+          conversation_id: data.conversationId,
+          user_id: context.userId,
+          removed_at: new Date().toISOString(),
+        } as any,
+        { onConflict: "conversation_id,user_id" },
+      );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const setConversationExpiry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) =>
