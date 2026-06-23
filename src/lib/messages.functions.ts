@@ -190,18 +190,18 @@ export const sendMessage = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
-    // Fetch conversation settings to see if disappear_after_view is enabled by default
-    const { data: settings } = await supabase
-      .from("conversation_settings")
-      .select("disappear_after_view_enabled")
-      .eq("conversation_id", data.conversationId)
-      .eq("user_id", userId)
+    // Fetch shared conversation setting
+    const { data: conv } = await (supabase
+      .from("conversations") as any)
+      .select("expiry_seconds")
+      .eq("id", data.conversationId)
       .maybeSingle();
 
-    const finalDisappear = data.disappearAfterView ?? settings?.disappear_after_view_enabled ?? false;
+    const currentExpiry = conv?.expiry_seconds;
+    const finalDisappear = data.disappearAfterView ?? (currentExpiry === 0);
 
-    const { data: row, error } = await supabase
-      .from("messages")
+    const { data: row, error } = await (supabase
+      .from("messages") as any)
       .insert({
         conversation_id: data.conversationId,
         sender_id: userId,

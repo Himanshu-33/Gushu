@@ -11,24 +11,28 @@ ALTER TABLE public.conversation_settings DROP COLUMN IF EXISTS expiry_seconds;
 -- expires_at will now be the absolute cutoff set when first read.
 
 -- 4. RPC to commit expiration for view-once messages on exit
--- Renaming to emphasize the action
 CREATE OR REPLACE FUNCTION public.commit_view_once_expiration(_conv_id UUID)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  _expiry INT;
 BEGIN
-  -- 1. Update last_exit_at
+  -- 1. Fetch current shared setting
+  SELECT expiry_seconds INTO _expiry FROM public.conversations WHERE id = _conv_id;
+
+  -- 2. Commit expiration ONLY if mode is 'After Viewing' (0)
+  IF _expiry = 0 THEN
+    UPDATE public.messages
+    SET expires_at = NOW()
+    WHERE conversation_id = _conv_id
+      AND first_read_at IS NOT NULL
+      AND expires_at IS NULL;
+  END IF;
+
+  -- 3. Update last_exit_at for the user
   UPDATE public.conversation_settings
   SET last_exit_at = NOW()
   WHERE conversation_id = _conv_id 
     AND user_id = auth.uid();
-
-  -- 2. Commit expiration for any read view-once messages in this chat
-  -- (Setting expires_at = now() makes them permanently expired)
-  UPDATE public.messages
-  SET expires_at = NOW()
-  WHERE conversation_id = _conv_id
-    AND disappear_after_view = true
-    AND first_read_at IS NOT NULL
-    AND expires_at IS NULL;
 END $$;
 
 -- 5. Strict Purge Job

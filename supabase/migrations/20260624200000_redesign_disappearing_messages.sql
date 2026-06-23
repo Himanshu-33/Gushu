@@ -16,10 +16,25 @@ BEGIN
     AND cs.expiry_seconds IS NULL;
 END $$;
 
--- 4. RPC function to update session exit time
-CREATE OR REPLACE FUNCTION public.update_last_exit(_conv_id UUID)
+-- 4. RPC function to update session exit time and commit view-once expiration
+CREATE OR REPLACE FUNCTION public.commit_view_once_expiration(_conv_id UUID)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  _expiry INT;
 BEGIN
+  -- 1. Fetch current shared setting
+  SELECT expiry_seconds INTO _expiry FROM public.conversations WHERE id = _conv_id;
+
+  -- 2. Commit expiration ONLY if mode is 'After Viewing' (0)
+  IF _expiry = 0 THEN
+    UPDATE public.messages
+    SET expires_at = NOW()
+    WHERE conversation_id = _conv_id
+      AND first_read_at IS NOT NULL
+      AND expires_at IS NULL;
+  END IF;
+
+  -- 3. Update last_exit_at for the user
   UPDATE public.conversation_settings
   SET last_exit_at = NOW()
   WHERE conversation_id = _conv_id 
