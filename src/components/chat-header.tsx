@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, LogOut, MoveVertical as MoreVertical, EyeOff, Eye, Lock, StickyNote, Settings as SettingsIcon, Loader2, RefreshCw } from "lucide-react";
+import { ArrowLeft, Trash2, MoveVertical as MoreVertical, EyeOff, Eye, Lock, StickyNote, Settings as SettingsIcon, Loader2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar } from "@/components/avatar";
 import { ProfileView } from "@/components/profile-view";
@@ -25,7 +25,7 @@ import { PrivateNotesDrawer } from "@/components/private-notes-drawer";
 import { PinDialog } from "@/components/pin-dialog";
 import { PremiumDropdownMenu, PremiumMenuItem, PremiumMenuSeparator } from "@/components/premium-dropdown-menu";
 import { leaveConversation } from "@/lib/conversations.functions";
-import { toggleConversationHidden } from "@/lib/conversation-settings.functions";
+import { toggleConversationHidden, clearConversation, removeFromInbox } from "@/lib/conversation-settings.functions";
 import { verifyConversationPin } from "@/lib/conversation-settings.functions";
 import { getTypingStatus } from "@/lib/presence.functions";
 import { isOnline, formatRelative } from "@/lib/format";
@@ -78,6 +78,8 @@ export function ChatHeader({
 }: ChatHeaderProps) {
   const leave = useServerFn(leaveConversation);
   const hideFn = useServerFn(toggleConversationHidden);
+  const clearFn = useServerFn(clearConversation);
+  const removeFn = useServerFn(removeFromInbox);
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -119,15 +121,27 @@ export function ChatHeader({
     return () => { cancelled = true; clearInterval(interval); };
   }, [conversationId, getTyping]);
 
-  async function handleLeave() {
+  async function handleClearChat() {
     setBusy(true);
     try {
-      await leave({ data: { id: conversationId } });
-      toast.success("You left this conversation");
-      onLeft();
+      await clearFn({ data: { conversationId } });
+      toast.success("Chat history cleared");
+      onSettingsChange({ cleared_at: new Date().toISOString() });
+    } catch (e: any) {
+      toast.error(e?.message ?? "Clear failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveFromInbox() {
+    setBusy(true);
+    try {
+      await removeFn({ data: { conversationId } });
+      toast.success("Removed from inbox");
       navigate({ to: "/app" });
     } catch (e: any) {
-      toast.error(e?.message ?? "Leave failed");
+      toast.error(e?.message ?? "Remove failed");
     } finally {
       setBusy(false);
     }
@@ -267,27 +281,25 @@ export function ChatHeader({
                 size="sm"
                 className="shrink-0 gap-1.5 text-xs uppercase tracking-widest text-red-400 hover:bg-red-400/10 hover:text-red-400"
               >
-                <LogOut className="size-3.5" />
-                <span className="hidden sm:inline">Leave</span>
+                <Trash2 className="size-3.5" />
+                <span className="hidden sm:inline">Clear</span>
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent className="border-border bg-card">
               <AlertDialogHeader>
-                <AlertDialogTitle className="text-foreground">Leave this conversation?</AlertDialogTitle>
+                <AlertDialogTitle className="text-foreground">Clear chat history?</AlertDialogTitle>
                 <AlertDialogDescription className="text-muted-foreground">
-                  Leaving will permanently remove this conversation from your account. All messages
-                  and files will disappear immediately for you. {other?.display_name ?? other?.username}{" "}
-                  will still see everything until they also leave. Messages cannot be recovered.
+                  This will clear all messages and media in this conversation for YOU. The other person will still see the history. This action cannot be undone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="border-border bg-muted text-muted-foreground hover:bg-muted/80">Cancel</AlertDialogCancel>
                 <AlertDialogAction
-                  onClick={handleLeave}
+                  onClick={handleClearChat}
                   disabled={busy}
                   className="bg-red-500 text-white hover:bg-red-500/90"
                 >
-                  Leave conversation
+                  Clear Chat
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
@@ -335,6 +347,12 @@ export function ChatHeader({
               icon={isHidden ? <Eye /> : <EyeOff />}
               label={isHidden ? "Unhide Conversation" : "Hide Conversation"}
               onClick={() => { setMenuOpen(false); handleToggleHide(); }}
+            />
+            <PremiumMenuItem
+              icon={<Trash2 className="size-4" />}
+              label="Remove from inbox"
+              variant="destructive"
+              onClick={() => { setMenuOpen(false); handleRemoveFromInbox(); }}
             />
             {settings?.pin_hash && !isUnlocked && (
               <PremiumMenuItem

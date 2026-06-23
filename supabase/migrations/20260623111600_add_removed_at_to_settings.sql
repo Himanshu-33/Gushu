@@ -32,7 +32,7 @@ BEGIN
     SELECT c.id, c.user1_id, c.user2_id, c.last_message_at
     FROM public.conversations c
     JOIN public.conversation_status cs ON cs.conversation_id = c.id
-    WHERE cs.user_id = v_user_id AND cs.has_left = false
+    WHERE cs.user_id = v_user_id
   ),
   settings AS (
     -- Get settings for these conversations
