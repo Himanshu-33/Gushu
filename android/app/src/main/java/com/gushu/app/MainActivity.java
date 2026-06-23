@@ -166,22 +166,29 @@ public class MainActivity extends BridgeActivity {
         isErrorShown = true;
         isPageLoaded = false;
         runOnUiThread(() -> {
+            android.util.Log.d("Gushu", "Showing Offline Screen: " + title);
+            
             TextView titleView = offlineLayout.findViewById(R.id.offline_title);
-            titleView.setText(title);
-            descriptionText.setText(description);
+            if (titleView != null) titleView.setText(title);
+            if (descriptionText != null) descriptionText.setText(description);
             
-            // Ensure it's on top of everything else in the content root
+            // Ensure the layout is truly at the front and has max elevation
             offlineLayout.bringToFront();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                offlineLayout.setElevation(100f);
+            }
             offlineLayout.setVisibility(View.VISIBLE);
+            offlineLayout.setAlpha(1f);
             
-            // Make WebView invisible to ensure the native layer is what user sees
-            webView.setVisibility(View.INVISIBLE);
+            // Force WebView to GONE to ensure the native screen is all that remains
+            webView.setVisibility(View.GONE);
         });
     }
 
     private void hideOfflineScreen() {
         isErrorShown = false;
         runOnUiThread(() -> {
+            android.util.Log.d("Gushu", "Hiding Offline Screen");
             offlineLayout.setVisibility(View.GONE);
             webView.setVisibility(View.VISIBLE);
         });
