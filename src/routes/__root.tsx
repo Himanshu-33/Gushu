@@ -14,6 +14,8 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "sonner";
 import logoUrl from "@/assets/logo.png";
+import { OfflineScreen } from "@/components/offline-screen";
+import { useOnlineStatus } from "@/hooks/use-online-status";
 
 // The local logo asset is used for favicon and identity
 
@@ -45,6 +47,23 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
+
+  const isNetworkError = 
+    error.message?.toLowerCase().includes("fetch") || 
+    error.message?.toLowerCase().includes("network") ||
+    error.message?.toLowerCase().includes("load failed") ||
+    error.name === "TypeError";
+
+  if (isNetworkError) {
+    return (
+      <OfflineScreen 
+        onRetry={() => {
+          router.invalidate();
+          reset();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -139,6 +158,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const isOnline = useOnlineStatus();
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
@@ -148,6 +168,10 @@ function RootComponent() {
     });
     return () => sub.subscription.unsubscribe();
   }, [router, queryClient]);
+
+  if (!isOnline) {
+    return <OfflineScreen />;
+  }
 
   return (
     <QueryClientProvider client={queryClient}>
