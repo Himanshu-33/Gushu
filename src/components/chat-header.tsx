@@ -326,16 +326,6 @@ export function ChatHeader({
             </AlertDialogContent>
           </AlertDialog>
 
-          {/* Refresh button */}
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            onClick={() => window.location.reload()} 
-            className="size-8 text-muted-foreground sm:size-9"
-            aria-label="Refresh chat"
-          >
-            <RefreshCw className="size-4" />
-          </Button>
 
           {/* 3-dot menu button */}
           <Button
@@ -363,6 +353,11 @@ export function ChatHeader({
               icon={<StickyNote />}
               label="Private Notes"
               onClick={() => { setMenuOpen(false); setNotesOpen(true); }}
+            />
+            <PremiumMenuItem
+              icon={<RefreshCw className="size-4" />}
+              label="Refresh Chat"
+              onClick={() => { setMenuOpen(false); window.location.reload(); }}
             />
             <PremiumMenuItem
               icon={isHidden ? <Eye /> : <EyeOff />}

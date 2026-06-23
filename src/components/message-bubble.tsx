@@ -432,6 +432,48 @@ export const MessageBubble = memo(function MessageBubble({
                     <RotateCcw className="size-4 opacity-70" />
                     <span>Reply</span>
                   </DropdownMenuItem>
+                  
+                  {m.is_saved ? (
+                    m.saved_by_me ? (
+                      <DropdownMenuItem
+                        onClick={async () => {
+                          try {
+                            await unsave({ data: { messageId: m.id } });
+                            onEdited();
+                            toast.success("Message unsaved");
+                          } catch (e: any) {
+                            toast.error(e.message);
+                          }
+                        }}
+                        className="gap-2 px-3 py-2.5"
+                      >
+                        <Star className="size-4 fill-current text-yellow-400" />
+                        <span>Unsave</span>
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem disabled className="gap-2 px-3 py-2.5 opacity-50 cursor-not-allowed">
+                        <Star className="size-4 fill-current text-yellow-400" />
+                        <span>Saved by other user</span>
+                      </DropdownMenuItem>
+                    )
+                  ) : (
+                    <DropdownMenuItem
+                      onClick={async () => {
+                        try {
+                          await save({ data: { messageId: m.id } });
+                          onEdited();
+                          toast.success("Message saved");
+                        } catch (e: any) {
+                          toast.error(e.message);
+                        }
+                      }}
+                      className="gap-2 px-3 py-2.5"
+                    >
+                      <Star className="size-4" />
+                      <span>Save Chat</span>
+                    </DropdownMenuItem>
+                  )}
+
                   {mine && m.content && (
                     <DropdownMenuItem onClick={() => { setDraft(m.content ?? ""); setEditing(true); }} className="gap-2 px-3 py-2.5">
                       <Edit2 className="size-4 opacity-70" />
