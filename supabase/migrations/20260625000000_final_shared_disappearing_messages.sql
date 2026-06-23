@@ -1,5 +1,5 @@
--- FINAL MIGRATION: Shared Shared Disappearing Messages
 -- 1. Ensure conversations.expiry_seconds exists and is used
+ALTER TYPE message_kind ADD VALUE IF NOT EXISTS 'system';
 ALTER TABLE public.conversations ADD COLUMN IF NOT EXISTS expiry_seconds INT DEFAULT NULL;
 
 -- 2. Cleanup conversation_settings: we'll still keep last_exit_at, 
