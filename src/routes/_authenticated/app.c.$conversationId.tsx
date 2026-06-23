@@ -440,6 +440,7 @@ function ChatPage() {
             onBlur={() => setIsInputFocused(false)}
             isTyping={isTyping}
             other={conv.data?.other ?? null}
+            meId={meId}
           />
         </>
       )}

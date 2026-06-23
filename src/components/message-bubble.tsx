@@ -73,6 +73,7 @@ export type Message = {
   reactions?: { user_id: string; emoji: string }[];
   is_saved?: boolean;
   saved_by_me?: boolean;
+  is_optimistic?: boolean;
 };
 
 const DEFAULT_REACTIONS = ["❤️", "😂", "🔥", "👍", "😮", "😢"];
@@ -295,7 +296,8 @@ export const MessageBubble = memo(function MessageBubble({
                     "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-all duration-100 select-text cursor-pointer w-fit min-w-[2rem] active:scale-[0.98] hover:ring-primary/20",
                     bubbleBg, ringColor,
                     mine ? "rounded-tr-md" : "rounded-tl-md",
-                    m.is_saved && "pr-8"
+                    m.is_saved && "pr-8",
+                    m.is_optimistic && "opacity-70 grayscale-[0.3]"
                   )}
                 style={{ transform: `translateX(${slideOffset}px)` }}
                 onTouchStart={handleTouchStart}
@@ -393,7 +395,11 @@ export const MessageBubble = memo(function MessageBubble({
             <div className={cn("mt-1 flex items-center gap-2 px-1 text-[10px] text-muted-foreground", mine && "flex-row-reverse")}>
               <span>{formatTime(m.created_at)}</span>
               {m.edited && <span className="italic">edited</span>}
-              {mine && (m.read_at ? <CheckCheck className="size-3 text-foreground/70" /> : <Check className="size-3" />)}
+              {m.is_optimistic ? (
+                <Clock className="size-3 animate-pulse text-muted-foreground" />
+              ) : mine && (
+                m.read_at ? <CheckCheck className="size-3 text-foreground/70" /> : <Check className="size-3" />
+              )}
               {mine && !editing && m.content && (
                 <button
                   onClick={() => { setDraft(m.content ?? ""); setEditing(true); }}

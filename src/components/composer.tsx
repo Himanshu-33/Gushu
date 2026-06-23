@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { useQueryClient } from "@tanstack/react-query";
 import { Paperclip, Send, Smile, Loader as Loader2, X, Mic, Camera, EyeOff } from "lucide-react";
 import EmojiPicker, { Theme as EmojiTheme } from "emoji-picker-react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ export function Composer({
   onBlur,
   isTyping,
   other,
+  meId,
 }: {
   conversationId: string;
   replyTo?: any | null;
@@ -40,6 +42,7 @@ export function Composer({
   onBlur?: () => void;
   isTyping?: boolean;
   other?: any | null;
+  meId: string;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,6 +63,7 @@ export function Composer({
   const createUpload = useServerFn(createMediaUpload);
   const setTypingStatus = useServerFn(setTyping);
   const clearTypingStatus = useServerFn(clearTyping);
+  const queryClient = useQueryClient();
 
   // Cleanup on unmount
   useEffect(() => {
@@ -205,6 +209,26 @@ export function Composer({
     }
     
     try {
+      // OPTIMISTIC UPDATE:
+      // We manually append the message to the query cache so it appears instantly.
+      const queryKey = ["messages", conversationId];
+      const optimisticId = crypto.randomUUID();
+      
+      const newMessage = {
+        id: optimisticId,
+        conversation_id: conversationId,
+        sender_id: meId,
+        content,
+        reply_to: replyTo?.id ?? null,
+        created_at: new Date().toISOString(),
+        message_type: "text",
+        is_optimistic: true, // We could use this for styling (e.g. gray out until confirmed)
+      };
+
+      queryClient.setQueryData(queryKey, (old: any) => {
+        return [...(old || []), newMessage];
+      });
+
       await send({
         data: {
           conversationId,
