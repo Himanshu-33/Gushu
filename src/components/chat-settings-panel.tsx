@@ -363,7 +363,7 @@ export function ChatSettingsPanel({
           <Separator className="my-4 bg-white/[0.06]" />
 
           {/* Expiry */}
-          <Section icon={<Timer className="size-4 text-zinc-400" />} title="Auto-Delete Messages (Under Developement)">
+          <Section icon={<Timer className="size-4 text-zinc-400" />} title="Auto-Delete Messages">
             <div className="grid grid-cols-1 gap-1">
               {EXPIRY_OPTIONS.map((opt) => (
                 <button

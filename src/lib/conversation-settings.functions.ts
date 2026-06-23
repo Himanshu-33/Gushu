@@ -7,12 +7,21 @@ export const getConversationSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: row } = await context.supabase
-      .from("conversation_settings")
-      .select("*")
-      .eq("conversation_id", data.conversationId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
+    const [settingsRes, convRes] = await Promise.all([
+      context.supabase
+        .from("conversation_settings")
+        .select("*")
+        .eq("conversation_id", data.conversationId)
+        .eq("user_id", context.userId)
+        .maybeSingle(),
+      context.supabase
+        .from("conversations")
+        .select("expiry_seconds")
+        .eq("id", data.conversationId)
+        .maybeSingle()
+    ]);
+
+    let row = settingsRes.data;
 
     // If no row exists, create one with defaults
     if (!row) {
@@ -30,9 +39,13 @@ export const getConversationSettings = createServerFn({ method: "POST" })
         .select()
         .single();
       if (error) throw new Error(error.message);
-      return newRow;
+      row = newRow;
     }
-    return row;
+
+    return {
+      ...(row as any),
+      expiry_seconds: convRes.data?.expiry_seconds ?? null
+    };
   });
 
 export const setConversationPin = createServerFn({ method: "POST" })
@@ -195,15 +208,11 @@ export const setConversationExpiry = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
-      .from("conversation_settings")
-      .upsert(
-        {
-          conversation_id: data.conversationId,
-          user_id: context.userId,
-          expiry_seconds: data.seconds,
-        },
-        { onConflict: "conversation_id,user_id" },
-      );
+      .from("conversations")
+      .update({
+        expiry_seconds: data.seconds,
+      })
+      .eq("id", data.conversationId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

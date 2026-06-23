@@ -107,6 +107,7 @@ function ChatPage() {
     queryKey: ["messages", conversationId],
     queryFn: () => listMsgs({ data: { conversationId } }),
     enabled: !isLocked && !isHiddenLocked,
+    refetchInterval: 30000, // Sync with backend every 30s as a fallback
   });
 
   // Realtime subscription
@@ -368,7 +369,14 @@ function ChatPage() {
                 </button>
               </div>
             )}
-            {msgs.data?.map((m: any, idx: number) => (
+            {msgs.data?.filter((m: any) => {
+              // Local filter: Hide if expired and NOT saved.
+              if (m.is_saved) return true;
+              if (m.expires_at) {
+                return new Date(m.expires_at).getTime() > Date.now();
+              }
+              return true;
+            }).map((m: any, idx: number) => (
               <div 
                 key={m.id} 
                 className={cn(

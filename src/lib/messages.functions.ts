@@ -11,11 +11,16 @@ export const listMessages = createServerFn({ method: "POST" })
     const { userId, supabase } = context;
     console.log("[listMessages] Fetching for", data.conversationId);
 
-    // 1. Get settings and saved messages
-    const [settingsResult, savedResult] = await Promise.all([
+    // 1. Get shared conversation settings and user-specific cleared_at
+    const [convResult, settingsResult, savedResult] = await Promise.all([
+      supabase
+        .from("conversations")
+        .select("expiry_seconds")
+        .eq("id", data.conversationId)
+        .single(),
       supabase
         .from("conversation_settings")
-        .select("cleared_at, expiry_seconds")
+        .select("cleared_at")
         .eq("conversation_id", data.conversationId)
         .eq("user_id", userId)
         .maybeSingle(),
@@ -25,45 +30,19 @@ export const listMessages = createServerFn({ method: "POST" })
         .eq("conversation_id", data.conversationId)
     ]);
 
+    const conv = convResult.data;
     const settings = settingsResult.data;
     const allSaves = savedResult.data ?? [];
     const allSavedIds = Array.from(new Set(allSaves.map((s: any) => s.message_id as string)));
     const mySavedIds = allSaves.filter((s: any) => s.user_id === userId).map((s: any) => s.message_id as string);
     const hasGlobalSaves = allSavedIds.length > 0;
 
-    // 2. Purge expired messages if expiry_seconds is set
-    if (settings?.expiry_seconds) {
-      const expiryDate = new Date(Date.now() - settings.expiry_seconds * 1000).toISOString();
-      
-      // Fetch paths of media to delete from storage
-      const { data: expiredMedia } = await supabase
-        .from("messages")
-        .select("media_path")
-        .eq("conversation_id", data.conversationId)
-        .lt("created_at", expiryDate)
-        .not("media_path", "is", null);
+    // Note: Purging is now handled by the background job or on-demand via RPC.
+    // We strictly filter in the query as per requirement 9.
 
-      if (expiredMedia && expiredMedia.length > 0) {
-        const paths = expiredMedia.map((m: any) => m.media_path).filter(Boolean);
-        if (paths.length > 0) {
-          await supabase.storage.from("chat-media").remove(paths);
-        }
-      }
-
-      // Permanent delete from database (EXCEPT Saved)
-      let deleteQuery = supabase
-        .from("messages")
-        .delete()
-        .eq("conversation_id", data.conversationId)
-        .lt("created_at", expiryDate);
-        
-      if (hasGlobalSaves) {
-        deleteQuery = deleteQuery.not("id", "in", `(${allSavedIds.join(",")})`);
-      }
-      
-      await deleteQuery;
-    }
-
+    // Requirement 6: Expired unsaved messages must not return. Expired saved messages must still be returned.
+    // Query condition: (expires_at IS NULL OR expires_at > now() OR id IN (allSavedIds))
+    const now = new Date().toISOString();
     let query = supabase
       .from("messages")
       .select(
@@ -73,13 +52,18 @@ export const listMessages = createServerFn({ method: "POST" })
       .order("created_at", { ascending: true })
       .limit(500);
 
+    // Apply combined filter for cleared_at and expiry
+    let filterString = `(expires_at.is.null,expires_at.gt.${now}`;
+    if (hasGlobalSaves) {
+      filterString += `,id.in.(${allSavedIds.join(",")})`;
+    }
+    filterString += ")";
+
     if (settings?.cleared_at) {
-      if (hasGlobalSaves) {
-        // Show if after cleared_at OR if saved by ANYONE
-        query = (query as any).or(`created_at.gt.${settings.cleared_at},id.in.(${allSavedIds.join(",")})`);
-      } else {
-        query = query.gt("created_at", settings.cleared_at);
-      }
+      // Must be after cleared_at AND follow the expiry rules
+      query = query.filter("created_at", "gt", settings.cleared_at).or(filterString);
+    } else {
+      query = query.or(filterString);
     }
 
     let queryResult: any = await query;
