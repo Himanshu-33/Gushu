@@ -52,7 +52,7 @@ public class MainActivity extends BridgeActivity {
         // 3. Setup Retry Logic
         retryButton.setOnClickListener(v -> {
             if (isNetworkAvailable()) {
-                reloadApp();
+                restartApp();
             } else {
                 Toast.makeText(this, "No internet connection available.", Toast.LENGTH_SHORT).show();
             }
@@ -136,29 +136,17 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private void reloadApp() {
+    private void restartApp() {
         long currentTime = System.currentTimeMillis();
-        if (currentTime - lastReloadTime < 2000) return; 
+        if (currentTime - lastReloadTime < 5000) return; // Debounce restarts
         
         lastReloadTime = currentTime;
         isPageLoaded = false;
         
         runOnUiThread(() -> {
-            // Log for debugging
-            android.util.Log.d("Gushu", "Reloading App...");
-            
-            // Re-show WebView (INVISIBLE) so it can start loading again
-            webView.setVisibility(View.INVISIBLE);
-            
-            // Use the bridge's server URL if available, otherwise reload
-            String url = bridge.getServerUrl();
-            if (url != null) {
-                webView.loadUrl(url);
-            } else {
-                webView.reload();
-            }
-            
-            startTimeoutTimer();
+            android.util.Log.d("Gushu", "Restarting Activity...");
+            // recreate() is a native Android way to destroy and restart the current activity
+            this.recreate();
         });
     }
 
@@ -180,7 +168,7 @@ public class MainActivity extends BridgeActivity {
                     });
                     handler.postDelayed(() -> {
                         if (isNetworkAvailable()) {
-                            reloadApp();
+                            restartApp();
                         }
                     }, 2000);
                 }
