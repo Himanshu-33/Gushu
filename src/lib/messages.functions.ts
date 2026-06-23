@@ -11,83 +11,81 @@ export const listMessages = createServerFn({ method: "POST" })
     const { userId, supabase } = context;
     console.log("[listMessages] Fetching for", data.conversationId);
 
-    // 1. Get shared conversation settings and user-specific cleared_at
-    const [convResult, settingsResult, savedResult] = await Promise.all([
+    // 1. Get shared conversation settings (use maybeSingle to avoid crashes if conv is deleted during refetch)
+    const [convResult, settingsResult] = await Promise.all([
       supabase
         .from("conversations")
         .select("expiry_seconds")
         .eq("id", data.conversationId)
-        .single(),
+        .maybeSingle(),
       supabase
         .from("conversation_settings")
         .select("cleared_at")
         .eq("conversation_id", data.conversationId)
         .eq("user_id", userId)
         .maybeSingle(),
-      supabase
-        .from("message_saves" as any)
-        .select("message_id, user_id")
-        .eq("conversation_id", data.conversationId)
     ]);
 
     const conv = convResult.data;
     const settings = settingsResult.data;
-    const allSaves = savedResult.data ?? [];
-    const allSavedIds = Array.from(new Set(allSaves.map((s: any) => s.message_id as string)));
-    const mySavedIds = allSaves.filter((s: any) => s.user_id === userId).map((s: any) => s.message_id as string);
-    const hasGlobalSaves = allSavedIds.length > 0;
+    
+    // If conversation is deleted, return empty list gracefully
+    if (!conv) {
+      console.log("[listMessages] Conversation not found, returning empty list");
+      return [];
+    }
 
-    // Note: Purging is now handled by the background job or on-demand via RPC.
-    // We strictly filter in the query as per requirement 9.
-
-    // Requirement 6: Expired unsaved messages must not return. Expired saved messages must still be returned.
-    // Query condition: (expires_at IS NULL OR expires_at > now() OR id IN (allSavedIds))
     const now = new Date().toISOString();
-    let query = supabase
+
+    // 2. Fetch messages in two parts to avoid huge URL parameters or missing saved messages
+    // Part A: Visible messages that are NOT expired
+    let primaryQuery = supabase
       .from("messages")
-      .select(
-        "*, profiles!deleted_by_id(username, display_name)",
-      )
+      .select("*, profiles!deleted_by_id(username, display_name)")
       .eq("conversation_id", data.conversationId)
+      .or(`expires_at.is.null,expires_at.gt.${now}`)
       .order("created_at", { ascending: true })
       .limit(500);
 
-    // Apply combined filter for cleared_at and expiry
-    let filterString = `(expires_at.is.null,expires_at.gt.${now}`;
-    if (hasGlobalSaves) {
-      filterString += `,id.in.(${allSavedIds.join(",")})`;
-    }
-    filterString += ")";
-
     if (settings?.cleared_at) {
-      // Must be after cleared_at AND follow the expiry rules
-      query = query.filter("created_at", "gt", settings.cleared_at).or(filterString);
-    } else {
-      query = query.or(filterString);
+      primaryQuery = primaryQuery.gt("created_at", settings.cleared_at);
     }
 
-    let queryResult: any = await query;
-
-    if (queryResult.error) {
-      console.error("Primary listMessages query failed, trying fallback:", queryResult.error);
-      let fallbackQuery = supabase
-        .from("messages")
-        .select("*")
+    // Part B: All saved messages for this conversation (to ensure expired saved messages still show)
+    const [primaryRes, savedRes] = await Promise.all([
+      primaryQuery,
+      supabase
+        .from("message_saves" as any)
+        .select("message_id, user_id, messages(*, profiles!deleted_by_id(username, display_name))")
         .eq("conversation_id", data.conversationId)
-        .order("created_at", { ascending: true })
-        .limit(500);
-      
-      if (settings?.cleared_at) {
-        fallbackQuery = fallbackQuery.filter("created_at", "gt", settings.cleared_at).or(filterString);
-      } else {
-        fallbackQuery = fallbackQuery.or(filterString);
-      }
-      
-      queryResult = await fallbackQuery;
-      if (queryResult.error) throw new Error(queryResult.error.message);
-    }
+    ]);
 
-    const rows = queryResult.data;
+    if (primaryRes.error) throw new Error(primaryRes.error.message);
+
+    const primaryRows = primaryRes.data ?? [];
+    const savedData = savedRes.data ?? [];
+
+    // Map saved messages
+    const allSavedIds = Array.from(new Set(savedData.map((s: any) => s.message_id as string)));
+    const mySavedIds = savedData.filter((s: any) => s.user_id === userId).map((s: any) => s.message_id as string);
+
+    // Combine rows and remove duplicates
+    const combinedMap = new Map<string, any>();
+    primaryRows.forEach(r => combinedMap.set(r.id, r));
+    
+    // add saved messages (some might have been filtered out by primaryQuery because they are expired)
+    savedData.forEach((s: any) => {
+      if (s.messages && !combinedMap.has(s.message_id)) {
+        // Only add if after cleared_at (if applicable)
+        if (!settings?.cleared_at || s.messages.created_at > settings.cleared_at) {
+          combinedMap.set(s.message_id, s.messages);
+        }
+      }
+    });
+
+    const rows = Array.from(combinedMap.values()).sort((a, b) => 
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
 
     // Get messages deleted for this user
     const allIds = (rows ?? []).map((r: any) => r.id as string);
