@@ -26,8 +26,10 @@ export const listMessages = createServerFn({ method: "POST" })
         .maybeSingle(),
     ]);
 
-    const conv = convResult.data;
+    const conv = convResult.data as any;
     const userSettings = settingsResult.data as any;
+    
+    console.log("[listMessages] Shared Expiry:", conv?.expiry_seconds, "User Exit:", userSettings?.last_exit_at, "ConvID:", data.conversationId);
     
     // If conversation settings don't exist for this user, they can't see the chat (or it will be created)
     if (!conv && !userSettings) {
@@ -42,7 +44,7 @@ export const listMessages = createServerFn({ method: "POST" })
     // Messages are shown if:
     // 1. expires_at IS NULL (not yet read or "Never" setting)
     // 2. OR expires_at > now
-    const visibilityFilter = `or(expires_at.is.null,expires_at.gt.${nowString})`;
+    const visibilityFilter = `expires_at.is.null,expires_at.gt.${nowString}`;
 
     // Part A: Visible messages according to user settings
     let primaryQuery = supabase
@@ -255,6 +257,7 @@ export const markRead = createServerFn({ method: "POST" })
       .single();
 
     const sharedExpiry = conv?.expiry_seconds;
+    console.log("[markRead] Shared Expiry for conversation:", sharedExpiry);
 
     // 2. Process incoming unread messages
     // We fetch them first to calculate individual expires_at values
@@ -279,7 +282,12 @@ export const markRead = createServerFn({ method: "POST" })
           }
         }
 
-        await (supabase.from("messages") as any).update(updateData).eq("id", msg.id);
+        const { error: updErr } = await (supabase.from("messages") as any).update(updateData).eq("id", msg.id);
+        if (updErr) {
+          console.error("[markRead] Failed to update message", msg.id, updErr);
+        } else {
+          console.log("[markRead] Updated message", msg.id, "with", updateData);
+        }
       }
     }
 

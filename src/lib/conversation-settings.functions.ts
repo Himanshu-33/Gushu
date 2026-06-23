@@ -232,19 +232,28 @@ export const setConversationExpiry = createServerFn({ method: "POST" })
       .update({ expiry_seconds: data.seconds })
       .eq("id", data.conversationId);
     
-    if (updateError) throw new Error(updateError.message);
+    if (updateError) {
+      console.error("[setConversationExpiry] Error updating conversation:", updateError);
+      throw new Error(updateError.message);
+    }
 
-    // 4. Insert System Message
-    const { error: msgError } = await (context.supabase
-      .from("messages") as any)
-      .insert({
-        conversation_id: data.conversationId,
-        sender_id: context.userId,
-        content: systemText,
-        message_type: "system",
-      });
+    // 4. Insert System Message (Soft failure allowed here)
+    try {
+      const { error: msgError } = await (context.supabase
+        .from("messages") as any)
+        .insert({
+          conversation_id: data.conversationId,
+          sender_id: context.userId,
+          content: systemText,
+          message_type: "system",
+        });
 
-    if (msgError) throw new Error(msgError.message);
+      if (msgError) {
+        console.error("[setConversationExpiry] Error inserting system message (non-blocking):", msgError);
+      }
+    } catch (e) {
+      console.error("[setConversationExpiry] Exception inserting system message:", e);
+    }
     
     return { ok: true };
   });

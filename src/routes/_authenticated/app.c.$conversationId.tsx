@@ -230,10 +230,11 @@ function ChatPage() {
 
     // 3. Lifecycle Listeners for instant response
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        upsertPresence();
-      } else {
+      if (document.visibilityState === "hidden") {
         removePresence();
+        exitMsg({ data: { conversationId } }).catch(() => {});
+      } else {
+        upsertPresence();
       }
     };
 
