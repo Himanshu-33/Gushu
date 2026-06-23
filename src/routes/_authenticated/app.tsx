@@ -164,6 +164,10 @@ function AppShell() {
   async function signOut() {
     await queryClient.cancelQueries();
     queryClient.clear();
+    
+    // Cleanup push notifications before signing out
+    await unregisterPushNotifications();
+    
     await supabase.auth.signOut();
     toast.success("Signed out");
     navigate({ to: "/auth", replace: true });

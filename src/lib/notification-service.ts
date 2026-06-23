@@ -91,7 +91,7 @@ export function subscribeToMessageNotifications(
 ): () => void {
   // Prevent duplicate subscriptions for same user
   if (globalChannel && globalUserId === userId) {
-    return () => {};
+    return () => { };
   }
 
   // Clean up any existing subscription
@@ -160,7 +160,7 @@ export function initializeGlobalNotifications(userId: string): () => void {
     registerPushNotifications(userId).catch(console.error);
   } else {
     // Request permission early for Web
-    requestNotificationPermission().catch(() => {});
+    requestNotificationPermission().catch(() => { });
   }
 
   globalCleanupFn = subscribeToMessageNotifications(userId, (conversationId) => {
@@ -206,14 +206,14 @@ async function registerPushNotifications(userId: string) {
     // Get device info
     const info = await Device.getInfo();
     
-    // Register token via RPC to handle ownership transfer server-side
+    // Register token via RPC (Strictly no direct table access)
     const { error } = await supabase.rpc("register_push_token" as any, {
       p_token: token.value,
       p_device_type: info.platform // 'android' or 'ios'
     });
 
     if (error) {
-      console.error("Error registering push token:", error);
+      console.error("Error registering push token via RPC:", error);
     }
   });
 
@@ -239,7 +239,7 @@ async function registerPushNotifications(userId: string) {
   });
 }
 
-// Cleanup push notifications for this device on logout
+// Cleanup push notifications for this device on logout via RPC
 export async function unregisterPushNotifications() {
   if (!Capacitor.isNativePlatform()) return;
 
