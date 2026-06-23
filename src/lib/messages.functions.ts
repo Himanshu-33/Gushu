@@ -78,7 +78,9 @@ export const listMessages = createServerFn({ method: "POST" })
         .limit(500);
       
       if (settings?.cleared_at) {
-        fallbackQuery = fallbackQuery.gt("created_at", settings.cleared_at);
+        fallbackQuery = fallbackQuery.filter("created_at", "gt", settings.cleared_at).or(filterString);
+      } else {
+        fallbackQuery = fallbackQuery.or(filterString);
       }
       
       queryResult = await fallbackQuery;

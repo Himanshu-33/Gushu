@@ -107,7 +107,7 @@ function ChatPage() {
     queryKey: ["messages", conversationId],
     queryFn: () => listMsgs({ data: { conversationId } }),
     enabled: !isLocked && !isHiddenLocked,
-    refetchInterval: 30000, // Sync with backend every 30s as a fallback
+    refetchInterval: 5000, // Sync with backend every 5s for responsive disappearing messages
   });
 
   // Realtime subscription

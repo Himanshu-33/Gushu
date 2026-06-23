@@ -29,7 +29,8 @@ BEGIN
   -- 2. Calculate ONCE and store
   IF v_expiry_seconds IS NOT NULL AND v_expiry_seconds > 0 THEN
     NEW.expiry_seconds_used := v_expiry_seconds;
-    NEW.expires_at := NEW.created_at + (v_expiry_seconds || ' seconds')::interval;
+    -- Use COALESCE because created_at might be NULL during BEFORE INSERT
+    NEW.expires_at := COALESCE(NEW.created_at, NOW()) + (v_expiry_seconds || ' seconds')::interval;
   END IF;
   
   RETURN NEW;
