@@ -41,16 +41,19 @@ export const usePushNotifications = (userId: string | undefined) => {
 
     const saveToken = async (token: string) => {
       try {
+        // Store token locally for cleanup on logout
+        localStorage.setItem("fcm_token", token);
+
         const info = await Device.getInfo();
         const { error } = await supabase
-          .from('user_push_tokens')
+          .from('user_push_tokens' as any)
           .upsert(
             {
               user_id: userId,
               token: token,
               device_type: info.platform === 'android' ? 'android' : info.platform === 'ios' ? 'ios' : 'web',
             },
-            { onConflict: 'user_id, token' }
+            { onConflict: 'token' }
           );
 
         if (error) {

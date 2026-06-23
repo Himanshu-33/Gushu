@@ -5,7 +5,7 @@ import { Avatar } from "@/components/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRelative, isOnline } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Lock, EyeOff, MoreHorizontal, Trash2, ShieldAlert } from "lucide-react";
+import { Lock, EyeOff, MoreHorizontal, Trash2, ShieldAlert, LogOut } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useServerFn } from "@tanstack/react-start";
 import { clearConversation, toggleConversationHidden, toggleConversationLock } from "@/lib/conversation-settings.functions";
+import { leaveConversation } from "@/lib/conversations.functions";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -61,6 +62,7 @@ export const ConversationList = memo(function ConversationList({
   const params = useParams({ strict: false }) as { conversationId?: string };
   const queryClient = useQueryClient();
   const clear = useServerFn(clearConversation);
+  const leave = useServerFn(leaveConversation);
   const toggleHidden = useServerFn(toggleConversationHidden);
   const toggleLock = useServerFn(toggleConversationLock);
 
@@ -69,10 +71,20 @@ export const ConversationList = memo(function ConversationList({
   const handleClear = async (convId: string) => {
     try {
       await clear({ data: { conversationId: convId } });
-      toast.success("Chat cleared");
+      toast.success("Chat history cleared");
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
     } catch (e: any) {
       toast.error(e?.message ?? "Failed to clear chat");
+    }
+  };
+
+  const handleLeave = async (convId: string) => {
+    try {
+      await leave({ data: { id: convId } });
+      toast.success("Conversation removed");
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to remove chat");
     }
   };
 
@@ -192,28 +204,44 @@ export const ConversationList = memo(function ConversationList({
                         <MoreHorizontal className="size-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
-                      <DropdownMenuItem onClick={(e) => { e.preventDefault(); handleClear(c.id); }} className="gap-2">
-                        <Trash2 className="size-4 opacity-70" />
-                        <span>Clear chat</span>
-                      </DropdownMenuItem>
+                    <DropdownMenuContent align="end" className="w-56">
                       <DropdownMenuItem onClick={(e) => { e.preventDefault(); handleToggleHidden(c.id, c.hidden ?? false); }} className="gap-2">
                         <EyeOff className="size-4 opacity-70" />
                         <span>{c.hidden ? "Unhide chat" : "Hide chat"}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={(e) => { e.preventDefault(); handleClear(c.id); }} className="gap-2">
+                        <Trash2 className="size-4 opacity-70" />
+                        <span>Clear history</span>
+                      </DropdownMenuItem>
+                      <ContextMenuSeparator />
+                      <DropdownMenuItem 
+                        onClick={(e) => { e.preventDefault(); handleLeave(c.id); }} 
+                        className="gap-2 text-red-400 focus:text-red-400 focus:bg-red-400/10"
+                      >
+                        <LogOut className="size-4 opacity-70" />
+                        <span>Delete Chat</span>
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent className="w-48">
-              <ContextMenuItem onClick={() => handleClear(c.id)} className="gap-2">
-                <Trash2 className="size-4 opacity-70" />
-                <span>Clear chat</span>
-              </ContextMenuItem>
+            <ContextMenuContent className="w-56">
               <ContextMenuItem onClick={() => handleToggleHidden(c.id, c.hidden ?? false)} className="gap-2">
                 <EyeOff className="size-4 opacity-70" />
                 <span>{c.hidden ? "Unhide chat" : "Hide chat"}</span>
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => handleClear(c.id)} className="gap-2">
+                <Trash2 className="size-4 opacity-70" />
+                <span>Clear history</span>
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              <ContextMenuItem 
+                onClick={() => handleLeave(c.id)} 
+                className="gap-2 text-red-400 focus:text-red-400 focus:bg-red-400/10"
+              >
+                <LogOut className="size-4 opacity-70" />
+                <span>Delete Chat</span>
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>

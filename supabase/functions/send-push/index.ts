@@ -100,7 +100,7 @@ async function getAccessToken() {
   };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   try {
     const { token, title, body } = await req.json();
 

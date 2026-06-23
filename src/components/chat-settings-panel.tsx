@@ -35,11 +35,13 @@ import {
   setConversationSecretCode,
   removeConversationSecretCode,
 } from "@/lib/conversation-settings.functions";
+import { leaveConversation } from "@/lib/conversations.functions";
 import { toast } from "sonner";
 import {
-  Lock, EyeOff, Eye, Eraser, Timer, Palette, Image as ImageIcon, Bell, KeyRound,
+  Lock, EyeOff, Eye, Eraser, Timer, Palette, Image as ImageIcon, Bell, KeyRound, LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useNavigate } from "@tanstack/react-router";
 import { Input } from "@/components/ui/input";
 
 const THEMES = [
@@ -113,6 +115,7 @@ export function ChatSettingsPanel({
   settings,
   onSettingsChange,
 }: ChatSettingsPanelProps) {
+  const navigate = useNavigate();
   const [pinMode, setPinMode] = useState<"none" | "set" | "verify-remove">("none");
   const [secretCodeInput, setSecretCodeInput] = useState("");
   const setPinFn = useServerFn(setConversationPin);
@@ -120,6 +123,7 @@ export function ChatSettingsPanel({
   const removePinFn = useServerFn(removeConversationPin);
   const hideFn = useServerFn(toggleConversationHidden);
   const clearFn = useServerFn(clearConversation);
+  const leaveFn = useServerFn(leaveConversation);
   const expiryFn = useServerFn(setConversationExpiry);
   const themeFn = useServerFn(setConversationTheme);
   const wallpaperFn = useServerFn(setConversationWallpaper);
@@ -169,6 +173,17 @@ export function ChatSettingsPanel({
       onClose();
     } catch (e: any) {
       toast.error(e?.message ?? "Failed");
+    }
+  }
+
+  async function handleLeave() {
+    try {
+      await leaveFn({ data: { id: conversationId } });
+      toast.success("Conversation deleted");
+      onClose();
+      navigate({ to: "/app" });
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to delete chat");
     }
   }
 
@@ -414,29 +429,31 @@ export function ChatSettingsPanel({
 
           <Separator className="my-4 bg-white/[0.06]" />
 
-          {/* Clear conversation */}
-          <Section icon={<Eraser className="size-4 text-zinc-400" />} title="Clear History">
+          <Separator className="my-4 bg-white/[0.06]" />
+
+          {/* Delete conversation */}
+          <Section icon={<LogOut className="size-4 text-red-400" />} title="Danger Zone">
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button size="sm" variant="outline" className="w-full border-white/[0.08] bg-white/[0.04] text-red-400 hover:bg-red-400/10 hover:text-red-400">
-                  Clear conversation for me
+                <Button size="sm" variant="outline" className="w-full border-red-500/20 bg-red-500/5 text-red-400 hover:bg-red-500/10 hover:text-red-400">
+                  Delete conversation permanently
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent className="bg-[#1c1c1f] border-white/[0.08]">
                 <AlertDialogHeader>
-                  <AlertDialogTitle className="text-white">Clear conversation history?</AlertDialogTitle>
+                  <AlertDialogTitle className="text-white">Delete this conversation?</AlertDialogTitle>
                   <AlertDialogDescription className="text-zinc-400">
-                    This will hide all existing messages from your view only. The other participant
-                    will still see the full history. Future messages will still be visible to you.
+                    This will permanently remove the conversation from your account. 
+                    If the other person also deletes it, the chat will be gone forever.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel className="bg-white/[0.06] text-zinc-300 border-white/[0.08] hover:bg-white/[0.1]">Cancel</AlertDialogCancel>
                   <AlertDialogAction
-                    onClick={handleClear}
+                    onClick={handleLeave}
                     className="bg-red-500 text-white hover:bg-red-500/90"
                   >
-                    Clear for me
+                    Delete Chat
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>

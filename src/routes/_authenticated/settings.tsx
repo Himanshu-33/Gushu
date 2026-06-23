@@ -16,6 +16,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { PinDialog } from "@/components/pin-dialog";
 import { updateMyProfile } from "@/lib/profiles.functions";
 import { setIncognito, getIncognito, setAppPin, hasAppPin, removeAppPin, verifyAppPin, setPanicLocked } from "@/lib/privacy.functions";
+import { unregisterPushNotifications } from "@/lib/notification-service";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -122,6 +123,10 @@ function SettingsPage() {
     const { valid } = await verifyAppPinFn({ data: { pin } });
     if (!valid) return false;
     await setPanicFn({ data: { locked: true } });
+    
+    // Cleanup push notifications before signing out
+    await unregisterPushNotifications();
+    
     await supabase.auth.signOut();
     toast.success("Gushu locked. Sign in to unlock.");
     setPinMode("none");

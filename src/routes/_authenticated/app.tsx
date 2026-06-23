@@ -15,7 +15,7 @@ import { listMyConversations } from "@/lib/conversations.functions";
 import { heartbeat } from "@/lib/profiles.functions";
 import { getIncognito } from "@/lib/privacy.functions";
 import { amIAdmin } from "@/lib/admin.functions";
-import { initializeGlobalNotifications } from "@/lib/notification-service";
+import { initializeGlobalNotifications, unregisterPushNotifications } from "@/lib/notification-service";
 import { useHiddenStore } from "@/lib/hidden-store";
 import { toast } from "sonner";
 import { cn, debounceInvalidation } from "@/lib/utils";
