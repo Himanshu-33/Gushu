@@ -34,23 +34,27 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 1. Path: Use activity_main.xml so we can control the WebView container
+        setContentView(R.layout.activity_main);
+        
         super.onCreate(savedInstanceState);
 
-        // 1. Let Capacitor initialize its bridge and WebView
-        // After super.onCreate, this.bridge is available.
+        // 2. After super.onCreate, the bridge is ready
         webView = this.bridge.getWebView();
-
-        // 2. Inflate and Inject Offline Layout on top of the root view
+        
+        // 3. Find the main container from activity_main.xml and add offline layout
+        ViewGroup mainContent = findViewById(R.id.main_content);
         offlineLayout = getLayoutInflater().inflate(R.layout.layout_offline, null);
-        addContentView(offlineLayout, new ViewGroup.LayoutParams(
+        mainContent.addView(offlineLayout, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         
         descriptionText = offlineLayout.findViewById(R.id.offline_description);
         retryButton = offlineLayout.findViewById(R.id.btn_retry);
 
-        // 3. Setup Retry Logic
+        // 4. Setup Retry Logic
         retryButton.setOnClickListener(v -> {
+            android.util.Log.d("Gushu", "Retry button clicked");
             if (isNetworkAvailable()) {
                 reloadApp();
             } else {
@@ -144,10 +148,11 @@ public class MainActivity extends BridgeActivity {
         isPageLoaded = false;
         
         runOnUiThread(() -> {
-            // Log for debugging
+            // Give user immediate feedback
+            Toast.makeText(this, "Trying to reconnect...", Toast.LENGTH_SHORT).show();
             android.util.Log.d("Gushu", "Reloading App...");
             
-            // Re-show WebView (INVISIBLE) so it can start loading again
+            // Ensure WebView is invisible (hiding the old error page) but visible soon
             webView.setVisibility(View.INVISIBLE);
             
             // Use the bridge's server URL if available, otherwise reload
@@ -173,16 +178,17 @@ public class MainActivity extends BridgeActivity {
         connectivityManager.registerNetworkCallback(networkRequest, new ConnectivityManager.NetworkCallback() {
             @Override
             public void onAvailable(Network network) {
-                // If we were showing an error screen, auto-reload now that internet is back
+                // Connection is back!
                 if (isErrorShown) {
                     runOnUiThread(() -> {
-                        Toast.makeText(MainActivity.this, "Connection restored", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this, "Network detected. Refreshing...", Toast.LENGTH_SHORT).show();
                     });
+                    
                     handler.postDelayed(() -> {
                         if (isNetworkAvailable()) {
                             reloadApp();
                         }
-                    }, 2000);
+                    }, 1000);
                 }
             }
         });
@@ -195,6 +201,8 @@ public class MainActivity extends BridgeActivity {
         Network network = connectivityManager.getActiveNetwork();
         if (network == null) return false;
         NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(network);
+        
+        // Return true if we have ANY internet capability
         return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
     }
 }
