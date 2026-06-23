@@ -38,6 +38,11 @@ export async function showPrivacyNotification(
     body?: string;
   }
 ): Promise<Notification | null> {
+  // NEW: If we are currently in this conversation, suppress the notification
+  if (typeof window !== "undefined" && window.location.pathname.includes(`/app/c/${conversationId}`)) {
+    return null;
+  }
+
   // Always play sound for new messages
   playNotificationSound();
 
