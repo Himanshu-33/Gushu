@@ -11,13 +11,23 @@ export const listMessages = createServerFn({ method: "POST" })
     const { userId, supabase } = context;
     console.log("[listMessages] Fetching for", data.conversationId);
 
-    // 1. Get settings for this conversation/user
-    const { data: settings } = await supabase
-      .from("conversation_settings")
-      .select("cleared_at, expiry_seconds")
-      .eq("conversation_id", data.conversationId)
-      .eq("user_id", userId)
-      .maybeSingle();
+    // 1. Get settings and saved messages
+    const [settingsResult, savedResult] = await Promise.all([
+      supabase
+        .from("conversation_settings")
+        .select("cleared_at, expiry_seconds")
+        .eq("conversation_id", data.conversationId)
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("message_saves" as any)
+        .select("message_id")
+        .eq("user_id", userId)
+    ]);
+
+    const settings = settingsResult.data;
+    const savedIds = (savedResult.data ?? []).map((s: any) => s.message_id as string);
+    const hasSaves = savedIds.length > 0;
 
     // 2. Purge expired messages if expiry_seconds is set
     if (settings?.expiry_seconds) {
@@ -38,12 +48,18 @@ export const listMessages = createServerFn({ method: "POST" })
         }
       }
 
-      // Permanent delete from database
-      await supabase
+      // Permanent delete from database (EXCEPT Saved)
+      let deleteQuery = supabase
         .from("messages")
         .delete()
         .eq("conversation_id", data.conversationId)
         .lt("created_at", expiryDate);
+        
+      if (hasSaves) {
+        deleteQuery = deleteQuery.not("id", "in", `(${savedIds.join(",")})`);
+      }
+      
+      await deleteQuery;
     }
 
     let query = supabase
@@ -56,7 +72,12 @@ export const listMessages = createServerFn({ method: "POST" })
       .limit(500);
 
     if (settings?.cleared_at) {
-      query = query.gt("created_at", settings.cleared_at);
+      if (hasSaves) {
+        // Show if after cleared_at OR if saved
+        query = (query as any).or(`created_at.gt.${settings.cleared_at},id.in.(${savedIds.join(",")})`);
+      } else {
+        query = query.gt("created_at", settings.cleared_at);
+      }
     }
 
     let queryResult: any = await query;
@@ -88,7 +109,7 @@ export const listMessages = createServerFn({ method: "POST" })
       .from("message_deletions")
       .select("message_id")
       .eq("user_id", userId)
-      .in("message_id", allIds);
+      .in("message_id", allIds as string[]);
 
     const deletedForMe = new Set((deletions ?? []).map((d: any) => d.message_id as string));
 
@@ -99,7 +120,7 @@ export const listMessages = createServerFn({ method: "POST" })
     const { data: reactionsData } = await context.supabase
       .from("message_reactions")
       .select("message_id, user_id, emoji")
-      .in("message_id", allIds);
+      .in("message_id", allIds as string[]);
 
     const reactionsByMsg = new Map<string, { user_id: string; emoji: string }[]>();
     for (const r of reactionsData ?? []) {
@@ -116,7 +137,7 @@ export const listMessages = createServerFn({ method: "POST" })
       const { data: replied } = await context.supabase
         .from("messages")
         .select("id, content, message_type, media_name, sender_id")
-        .in("id", replyIds);
+        .in("id", replyIds as string[]);
       const repliedList = replied ?? [];
       const senderIds = Array.from(new Set(repliedList.map((r: any) => r.sender_id as string).filter(Boolean)));
       const { data: senders } = await context.supabase
@@ -140,6 +161,7 @@ export const listMessages = createServerFn({ method: "POST" })
 
     return list.map((m: any) => ({
       ...m,
+      is_saved: savedIds.includes(m.id),
       reactions: reactionsByMsg.get(m.id) ?? [],
       replied_message: m.reply_to ? repliedMap.get(m.reply_to) ?? null : null,
       deleted_by_name: m.profiles?.display_name || m.profiles?.username || null,
@@ -301,4 +323,22 @@ export const signedMediaUrl = createServerFn({ method: "POST" })
       .createSignedUrl(data.path, 60 * 60);
     if (error) throw new Error(error.message);
     return { url: signed.signedUrl };
+  });
+
+export const saveMessage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ messageId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await (context.supabase as any).rpc("save_message", { _msg_id: data.messageId });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const unsaveMessage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ messageId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await (context.supabase as any).rpc("unsave_message", { _msg_id: data.messageId });
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });

@@ -126,19 +126,44 @@ export const toggleConversationHidden = createServerFn({ method: "POST" })
 
 export const clearConversation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
+  .validator((input: unknown) => z.object({ 
+    conversationId: z.string().uuid(),
+    clearSaved: z.boolean().optional()
+  }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { supabase, userId } = context;
+    
+    // 1. Set cleared_at
+    const { error } = await supabase
       .from("conversation_settings")
       .upsert(
         {
           conversation_id: data.conversationId,
-          user_id: context.userId,
+          user_id: userId,
           cleared_at: new Date().toISOString(),
         },
         { onConflict: "conversation_id,user_id" },
       );
     if (error) throw new Error(error.message);
+
+    // 2. If clearSaved is true, delete message_saves for this user/conversation
+    if (data.clearSaved) {
+      // We need to find message IDs in this conversation to delete saves for them
+      const { data: msgIds } = await supabase
+        .from("messages")
+        .select("id")
+        .eq("conversation_id", data.conversationId);
+      
+      if (msgIds && msgIds.length > 0) {
+        const ids = msgIds.map(m => m.id);
+        await supabase
+          .from("message_saves" as any)
+          .delete()
+          .eq("user_id", userId)
+          .in("message_id", ids);
+      }
+    }
+    
     return { ok: true };
   });
 

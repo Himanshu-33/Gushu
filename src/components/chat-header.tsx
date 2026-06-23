@@ -27,6 +27,8 @@ import { PinDialog } from "@/components/pin-dialog";
 import { PremiumDropdownMenu, PremiumMenuItem, PremiumMenuSeparator } from "@/components/premium-dropdown-menu";
 import { leaveConversation } from "@/lib/conversations.functions";
 import { toggleConversationHidden, clearConversation, removeFromInbox } from "@/lib/conversation-settings.functions";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { verifyConversationPin } from "@/lib/conversation-settings.functions";
 import { getTypingStatus } from "@/lib/presence.functions";
 import { isOnline, formatRelative } from "@/lib/format";
@@ -94,6 +96,7 @@ export function ChatHeader({
   const verifyPin = useServerFn(verifyConversationPin);
   const [profileOpen, setProfileOpen] = useState(false);
   const [fullProfile, setFullProfile] = useState<any>(null);
+  const [alsoClearSaved, setAlsoClearSaved] = useState(false);
 
   const openProfile = useCallback(async () => {
     if (!other) return;
@@ -126,8 +129,8 @@ export function ChatHeader({
   async function handleClearChat() {
     setBusy(true);
     try {
-      await clearFn({ data: { conversationId } });
-      toast.success("Chat history cleared");
+      await clearFn({ data: { conversationId, clearSaved: alsoClearSaved } });
+      toast.success(alsoClearSaved ? "All messages cleared" : "Chat history cleared (saved kept)");
       queryClient.invalidateQueries({ queryKey: ["messages", conversationId] });
       onSettingsChange({ cleared_at: new Date().toISOString() });
     } catch (e: any) {
@@ -294,6 +297,21 @@ export function ChatHeader({
                 <AlertDialogDescription className="text-muted-foreground">
                   This will clear all messages and media in this conversation for YOU. The other person will still see the history. This action cannot be undone.
                 </AlertDialogDescription>
+                
+                <div className="flex items-center space-x-2 py-4">
+                  <Checkbox 
+                    id="clearSaved" 
+                    checked={alsoClearSaved} 
+                    onCheckedChange={(v) => setAlsoClearSaved(!!v)}
+                    className="border-primary"
+                  />
+                  <Label 
+                    htmlFor="clearSaved"
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground cursor-pointer"
+                  >
+                    Also clear saved chats
+                  </Label>
+                </div>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="border-border bg-muted text-muted-foreground hover:bg-muted/80">Cancel</AlertDialogCancel>

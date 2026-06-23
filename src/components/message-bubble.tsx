@@ -2,10 +2,30 @@ import { memo, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import EmojiPicker, { Theme as EmojiTheme } from "emoji-picker-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, CreditCard as Edit2, RotateCcw, FileText, Play, Pause, Trash2, Trash, Eye, EyeOff, MoreHorizontal, Plus } from "lucide-react";
+import { 
+  Copy, 
+  Reply, 
+  Smile, 
+  Trash2, 
+  Check, 
+  CheckCheck, 
+  Clock, 
+  EyeOff, 
+  RotateCcw, 
+  Edit2, 
+  UserMinus,
+  Star,
+  FileText, 
+  Play, 
+  Pause, 
+  Trash, 
+  Eye, 
+  MoreHorizontal, 
+  Plus 
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { signedMediaUrl, editMessage } from "@/lib/messages.functions";
+import { editMessage, saveMessage, unsaveMessage, signedMediaUrl } from "@/lib/messages.functions";
 import { deleteForMe, deleteForEveryone, markViewed } from "@/lib/message-delete.functions";
 import { addReaction, removeReaction } from "@/lib/reactions.functions";
 import { formatTime } from "@/lib/format";
@@ -51,6 +71,7 @@ export type Message = {
   deleted_by_id?: string | null;
   deleted_by_name?: string | null;
   reactions?: { user_id: string; emoji: string }[];
+  is_saved?: boolean;
 };
 
 const DEFAULT_REACTIONS = ["❤️", "😂", "🔥", "👍", "😮", "😢"];
@@ -80,9 +101,11 @@ export const MessageBubble = memo(function MessageBubble({
   const touchStartXRef = useRef(0);
   const touchStartYRef = useRef(0);
   const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const save = useServerFn(editMessage);
-  const delForMe = useServerFn(deleteForMe);
-  const delForAll = useServerFn(deleteForEveryone);
+  const save = useServerFn(saveMessage);
+  const unsave = useServerFn(unsaveMessage);
+  const edit = useServerFn(editMessage);
+  const delMe = useServerFn(deleteForMe);
+  const delAll = useServerFn(deleteForEveryone);
   const addReact = useServerFn(addReaction);
   const removeReact = useServerFn(removeReaction);
 
@@ -100,7 +123,6 @@ export const MessageBubble = memo(function MessageBubble({
     });
   }, []);
 
-  // Sync reactions when m.reactions changes
   useEffect(() => {
     setLocalReactions(m.reactions ?? []);
   }, [m.reactions]);
@@ -134,7 +156,7 @@ export const MessageBubble = memo(function MessageBubble({
     const text = draft.trim();
     if (!text || text === m.content) { setEditing(false); return; }
     try {
-      await save({ data: { id: m.id, content: text } });
+      await edit({ data: { id: m.id, content: text } });
       setEditing(false);
       onEdited();
     } catch (e: any) {
@@ -144,7 +166,7 @@ export const MessageBubble = memo(function MessageBubble({
 
   async function handleDeleteForMe() {
     try {
-      await delForMe({ data: { messageId: m.id, conversationId: m.conversation_id } });
+      await delMe({ data: { messageId: m.id, conversationId: m.conversation_id } });
       onEdited();
       toast.success("Message deleted for you");
     } catch (e: any) {
@@ -154,7 +176,7 @@ export const MessageBubble = memo(function MessageBubble({
 
   async function handleDeleteForEveryone() {
     try {
-      await delForAll({ data: { messageId: m.id, conversationId: m.conversation_id } });
+      await delAll({ data: { messageId: m.id, conversationId: m.conversation_id } });
       onEdited();
       toast.success("Message deleted for everyone");
     } catch (e: any) {
@@ -243,6 +265,7 @@ export const MessageBubble = memo(function MessageBubble({
                     "relative rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 transition-transform duration-100 select-text cursor-default w-fit min-w-[2rem]",
                     bubbleBg, ringColor,
                     mine ? "rounded-tr-md" : "rounded-tl-md",
+                    m.is_saved && "pr-8"
                   )}
                 style={{ transform: `translateX(${slideOffset}px)` }}
                 onTouchStart={handleTouchStart}
@@ -288,6 +311,12 @@ export const MessageBubble = memo(function MessageBubble({
                   m.content && <p className="whitespace-pre-wrap break-words">{m.content}</p>
                 )}
 
+                {m.is_saved && (
+                  <div className={cn("absolute right-2 top-2", mine ? "text-white/70" : "text-primary")}>
+                    <Star className="size-3 fill-current" />
+                  </div>
+                )}
+
                 {isViewOnce && (
                   <div className="mt-1 flex items-center gap-1 text-[10px] opacity-70">
                     {isViewed ? <><Eye className="size-3" /><span>Viewed</span></> : <><EyeOff className="size-3" /><span>View once</span></>}
@@ -308,8 +337,8 @@ export const MessageBubble = memo(function MessageBubble({
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* Reactions */}
               {Object.keys(reactionCounts).length > 0 && (
                 <div className={cn("flex flex-wrap gap-1", mine && "flex-row-reverse")}>
                   {Object.entries(reactionCounts).map(([emoji, count]) => (
@@ -356,10 +385,8 @@ export const MessageBubble = memo(function MessageBubble({
               </button>
             </div>
           </div>
-        </div>
-      </ContextMenuTrigger>
+        </ContextMenuTrigger>
 
-        {/* Desktop Hover Menu Trigger */}
         {!isDeleted && (
           <div className="hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity self-start mt-2">
             <DropdownMenu>
@@ -428,7 +455,6 @@ export const MessageBubble = memo(function MessageBubble({
       </div>
 
       <ContextMenuContent className="w-56">
-        {/* Reactions Section */}
         <div className="flex items-center gap-1 p-2 border-b border-border/50 overflow-x-auto no-scrollbar">
           {recentEmojis.slice(0, 4).map((emoji) => (
             <button
@@ -466,6 +492,40 @@ export const MessageBubble = memo(function MessageBubble({
             <span>Reply</span>
           </ContextMenuItem>
           
+          {m.is_saved ? (
+            <ContextMenuItem
+              onClick={async () => {
+                try {
+                  await unsave({ data: { messageId: m.id } });
+                  onEdited();
+                  toast.success("Message unsaved");
+                } catch (e: any) {
+                  toast.error(e.message);
+                }
+              }}
+              className="gap-2 px-3 py-2.5"
+            >
+              <Star className="size-4 fill-current" />
+              <span>Unsave</span>
+            </ContextMenuItem>
+          ) : (
+            <ContextMenuItem
+              onClick={async () => {
+                try {
+                  await save({ data: { messageId: m.id } });
+                  onEdited();
+                  toast.success("Message saved");
+                } catch (e: any) {
+                  toast.error(e.message);
+                }
+              }}
+              className="gap-2 px-3 py-2.5"
+            >
+              <Star className="size-4" />
+              <span>Save Chat</span>
+            </ContextMenuItem>
+          )}
+
           {mine && m.content && (
             <ContextMenuItem onClick={() => { setDraft(m.content ?? ""); setEditing(true); }} className="gap-2 px-3 py-2.5">
               <Edit2 className="size-4 opacity-70" />
