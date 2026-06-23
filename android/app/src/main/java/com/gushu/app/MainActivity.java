@@ -113,7 +113,6 @@ public class MainActivity extends BridgeActivity {
 
     private void showOfflineScreen(String title, String description) {
         if (isErrorShown && title.equals("Unable to connect") && description.contains("Still trying")) {
-            // Already showing an error, don't revert to timeout message if a harder error occurred
             return;
         }
         
@@ -124,7 +123,8 @@ public class MainActivity extends BridgeActivity {
             titleView.setText(title);
             descriptionText.setText(description);
             offlineLayout.setVisibility(View.VISIBLE);
-            webView.setVisibility(View.GONE);
+            // Use INVISIBLE instead of GONE so the WebView stays in the view hierarchy
+            webView.setVisibility(View.INVISIBLE);
         });
     }
 
@@ -138,12 +138,26 @@ public class MainActivity extends BridgeActivity {
 
     private void reloadApp() {
         long currentTime = System.currentTimeMillis();
-        if (currentTime - lastReloadTime < 3000) return; // Prevent reload loops
+        if (currentTime - lastReloadTime < 2000) return; 
         
         lastReloadTime = currentTime;
         isPageLoaded = false;
+        
         runOnUiThread(() -> {
-            webView.reload();
+            // Log for debugging
+            android.util.Log.d("Gushu", "Reloading App...");
+            
+            // Re-show WebView (INVISIBLE) so it can start loading again
+            webView.setVisibility(View.INVISIBLE);
+            
+            // Use the bridge's server URL if available, otherwise reload
+            String url = bridge.getServerUrl();
+            if (url != null) {
+                webView.loadUrl(url);
+            } else {
+                webView.reload();
+            }
+            
             startTimeoutTimer();
         });
     }
