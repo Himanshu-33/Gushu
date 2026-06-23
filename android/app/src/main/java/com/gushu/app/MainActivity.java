@@ -16,6 +16,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.getcapacitor.BridgeActivity;
@@ -26,6 +27,7 @@ public class MainActivity extends BridgeActivity {
     private WebView webView;
     private TextView descriptionText;
     private Button retryButton;
+    private ProgressBar progressBar;
     private Handler handler = new Handler(Looper.getMainLooper());
     private boolean isErrorShown = false;
     private boolean isPageLoaded = false;
@@ -50,6 +52,7 @@ public class MainActivity extends BridgeActivity {
         
         descriptionText = offlineLayout.findViewById(R.id.offline_description);
         retryButton = offlineLayout.findViewById(R.id.btn_retry);
+        progressBar = offlineLayout.findViewById(R.id.offline_progress);
 
         // 3. Setup Retry Logic
         retryButton.setOnClickListener(v -> {
@@ -75,10 +78,19 @@ public class MainActivity extends BridgeActivity {
         // Inject our client into the bridge's WebView
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (isErrorShown) {
+                    runOnUiThread(() -> progressBar.setVisibility(View.VISIBLE));
+                }
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 isPageLoaded = true;
-                if (!isErrorShown) {
+                // CRITICAL FIX: Hide offline screen if it was shown and we finished loading a main page
+                if (isErrorShown) {
                     hideOfflineScreen();
                 }
             }
@@ -115,16 +127,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void showOfflineScreen(String title, String description) {
-        if (isErrorShown && title.equals("Unable to connect") && description.contains("Still trying")) {
-            return;
-        }
-        
         isErrorShown = true;
         isPageLoaded = false;
         runOnUiThread(() -> {
             TextView titleView = offlineLayout.findViewById(R.id.offline_title);
             titleView.setText(title);
             descriptionText.setText(description);
+            progressBar.setVisibility(View.GONE);
+            retryButton.setVisibility(View.VISIBLE);
             offlineLayout.setVisibility(View.VISIBLE);
             // Use INVISIBLE instead of GONE so the WebView stays in the view hierarchy
             webView.setVisibility(View.INVISIBLE);
@@ -134,6 +144,7 @@ public class MainActivity extends BridgeActivity {
     private void hideOfflineScreen() {
         isErrorShown = false;
         runOnUiThread(() -> {
+            progressBar.setVisibility(View.GONE);
             offlineLayout.setVisibility(View.GONE);
             webView.setVisibility(View.VISIBLE);
         });
@@ -147,8 +158,9 @@ public class MainActivity extends BridgeActivity {
         isPageLoaded = false;
         
         runOnUiThread(() -> {
-            // Give user immediate feedback
-            Toast.makeText(this, "Trying to reconnect...", Toast.LENGTH_SHORT).show();
+            progressBar.setVisibility(View.VISIBLE);
+            retryButton.setVisibility(View.INVISIBLE); // Hide retry while loading
+            
             android.util.Log.d("Gushu", "Reloading App...");
             
             // Ensure WebView is invisible (hiding the old error page) but visible soon
