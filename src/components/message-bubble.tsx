@@ -72,6 +72,7 @@ export type Message = {
   deleted_by_name?: string | null;
   reactions?: { user_id: string; emoji: string }[];
   is_saved?: boolean;
+  saved_by_me?: boolean;
 };
 
 const DEFAULT_REACTIONS = ["❤️", "😂", "🔥", "👍", "😮", "😢"];
@@ -84,7 +85,7 @@ export const MessageBubble = memo(function MessageBubble({
   meId,
   theme,
 }: {
-  m: Message;
+  m: Message & { is_saved?: boolean; saved_by_me?: boolean };
   mine: boolean;
   onEdited: () => void;
   onReply?: (m: Message) => void;
@@ -312,7 +313,7 @@ export const MessageBubble = memo(function MessageBubble({
                 )}
 
                 {m.is_saved && (
-                  <div className={cn("absolute right-2 top-2", mine ? "text-white/70" : "text-primary")}>
+                  <div className={cn("absolute right-2 top-2", mine ? "text-yellow-400" : "text-yellow-400")}>
                     <Star className="size-3 fill-current" />
                   </div>
                 )}
@@ -493,21 +494,28 @@ export const MessageBubble = memo(function MessageBubble({
           </ContextMenuItem>
           
           {m.is_saved ? (
-            <ContextMenuItem
-              onClick={async () => {
-                try {
-                  await unsave({ data: { messageId: m.id } });
-                  onEdited();
-                  toast.success("Message unsaved");
-                } catch (e: any) {
-                  toast.error(e.message);
-                }
-              }}
-              className="gap-2 px-3 py-2.5"
-            >
-              <Star className="size-4 fill-current" />
-              <span>Unsave</span>
-            </ContextMenuItem>
+            m.saved_by_me ? (
+              <ContextMenuItem
+                onClick={async () => {
+                  try {
+                    await unsave({ data: { messageId: m.id } });
+                    onEdited();
+                    toast.success("Message unsaved");
+                  } catch (e: any) {
+                    toast.error(e.message);
+                  }
+                }}
+                className="gap-2 px-3 py-2.5"
+              >
+                <Star className="size-4 fill-current text-yellow-400" />
+                <span>Unsave</span>
+              </ContextMenuItem>
+            ) : (
+              <ContextMenuItem disabled className="gap-2 px-3 py-2.5 opacity-50 cursor-not-allowed">
+                <Star className="size-4 fill-current text-yellow-400" />
+                <span>Saved by other user</span>
+              </ContextMenuItem>
+            )
           ) : (
             <ContextMenuItem
               onClick={async () => {

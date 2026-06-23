@@ -21,13 +21,15 @@ export const listMessages = createServerFn({ method: "POST" })
         .maybeSingle(),
       supabase
         .from("message_saves" as any)
-        .select("message_id")
-        .eq("user_id", userId)
+        .select("message_id, user_id")
+        .eq("conversation_id", data.conversationId)
     ]);
 
     const settings = settingsResult.data;
-    const savedIds = (savedResult.data ?? []).map((s: any) => s.message_id as string);
-    const hasSaves = savedIds.length > 0;
+    const allSaves = savedResult.data ?? [];
+    const allSavedIds = Array.from(new Set(allSaves.map((s: any) => s.message_id as string)));
+    const mySavedIds = allSaves.filter((s: any) => s.user_id === userId).map((s: any) => s.message_id as string);
+    const hasGlobalSaves = allSavedIds.length > 0;
 
     // 2. Purge expired messages if expiry_seconds is set
     if (settings?.expiry_seconds) {
@@ -55,8 +57,8 @@ export const listMessages = createServerFn({ method: "POST" })
         .eq("conversation_id", data.conversationId)
         .lt("created_at", expiryDate);
         
-      if (hasSaves) {
-        deleteQuery = deleteQuery.not("id", "in", `(${savedIds.join(",")})`);
+      if (hasGlobalSaves) {
+        deleteQuery = deleteQuery.not("id", "in", `(${allSavedIds.join(",")})`);
       }
       
       await deleteQuery;
@@ -72,9 +74,9 @@ export const listMessages = createServerFn({ method: "POST" })
       .limit(500);
 
     if (settings?.cleared_at) {
-      if (hasSaves) {
-        // Show if after cleared_at OR if saved
-        query = (query as any).or(`created_at.gt.${settings.cleared_at},id.in.(${savedIds.join(",")})`);
+      if (hasGlobalSaves) {
+        // Show if after cleared_at OR if saved by ANYONE
+        query = (query as any).or(`created_at.gt.${settings.cleared_at},id.in.(${allSavedIds.join(",")})`);
       } else {
         query = query.gt("created_at", settings.cleared_at);
       }
@@ -161,7 +163,8 @@ export const listMessages = createServerFn({ method: "POST" })
 
     return list.map((m: any) => ({
       ...m,
-      is_saved: savedIds.includes(m.id),
+      is_saved: allSavedIds.includes(m.id),
+      saved_by_me: mySavedIds.includes(m.id),
       reactions: reactionsByMsg.get(m.id) ?? [],
       replied_message: m.reply_to ? repliedMap.get(m.reply_to) ?? null : null,
       deleted_by_name: m.profiles?.display_name || m.profiles?.username || null,
