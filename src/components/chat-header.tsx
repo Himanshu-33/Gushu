@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Trash2, MoveVertical as MoreVertical, EyeOff, Eye, Lock, StickyNote, Settings as SettingsIcon, Loader2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar } from "@/components/avatar";
@@ -81,6 +82,7 @@ export function ChatHeader({
   const clearFn = useServerFn(clearConversation);
   const removeFn = useServerFn(removeFromInbox);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const getTyping = useServerFn(getTypingStatus);
@@ -126,6 +128,7 @@ export function ChatHeader({
     try {
       await clearFn({ data: { conversationId } });
       toast.success("Chat history cleared");
+      queryClient.invalidateQueries({ queryKey: ["messages", conversationId] });
       onSettingsChange({ cleared_at: new Date().toISOString() });
     } catch (e: any) {
       toast.error(e?.message ?? "Clear failed");
