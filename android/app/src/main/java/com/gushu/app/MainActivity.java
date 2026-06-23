@@ -38,6 +38,9 @@ public class MainActivity extends BridgeActivity {
 
         // 1. After super.onCreate, the bridge and its WebView are ready
         webView = this.bridge.getWebView();
+        
+        // CRITICAL: Prevent white flashes by making the WebView itself dark
+        webView.setBackgroundColor(getResources().getColor(R.color.splashBackground));
 
         // 2. Safely find the root view of the activity to overlay our offline layout
         // Capacitor uses its own layout, so we inject directly into the decor view's
@@ -93,10 +96,14 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                isPageLoaded = true;
-                if (url != null && url.equals("about:blank"))
+                
+                // CRITICAL: Only consider page loaded if it's the real app URL
+                // Ignore about:blank, data: urls, etc.
+                if (url == null || url.contains("about:blank") || url.startsWith("data:")) {
                     return;
+                }
 
+                isPageLoaded = true;
                 if (isErrorShown) {
                     hideOfflineScreen();
                 }
