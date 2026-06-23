@@ -54,9 +54,18 @@ public class MainActivity extends BridgeActivity {
 
         // 3. Setup Retry Logic
         retryButton.setOnClickListener(v -> {
-            android.util.Log.d("Gushu", "Retry button clicked");
+            android.util.Log.d("Gushu", "Restarting App...");
             if (isNetworkAvailable()) {
-                reloadApp();
+                android.content.Intent intent = getBaseContext().getPackageManager()
+                        .getLaunchIntentForPackage(getBaseContext().getPackageName());
+                if (intent != null) {
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(intent);
+                    finish();
+                    Runtime.getRuntime().exit(0);
+                }
             } else {
                 Toast.makeText(this, "No internet connection available.", Toast.LENGTH_SHORT).show();
             }
@@ -79,7 +88,7 @@ public class MainActivity extends BridgeActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 isPageLoaded = true;
-                if (!isErrorShown) {
+                if (isErrorShown) {
                     hideOfflineScreen();
                 }
             }
@@ -153,7 +162,7 @@ public class MainActivity extends BridgeActivity {
 
         runOnUiThread(() -> {
             // Give user immediate feedback
-            Toast.makeText(this, "Trying to reconnect...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Trying to reconnect... If app does not open even after internet try restarting the app.", Toast.LENGTH_SHORT).show();
             android.util.Log.d("Gushu", "Reloading App...");
 
             // Ensure WebView is invisible (hiding the old error page) but visible soon
