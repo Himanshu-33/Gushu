@@ -7,18 +7,13 @@ export const getConversationSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const [settingsRes, convRes] = await Promise.all([
+    const [settingsRes] = await Promise.all([
       context.supabase
         .from("conversation_settings")
         .select("*")
         .eq("conversation_id", data.conversationId)
         .eq("user_id", context.userId)
         .maybeSingle(),
-      context.supabase
-        .from("conversations")
-        .select("expiry_seconds")
-        .eq("id", data.conversationId)
-        .maybeSingle()
     ]);
 
     let row = settingsRes.data;
@@ -42,10 +37,7 @@ export const getConversationSettings = createServerFn({ method: "POST" })
       row = newRow;
     }
 
-    return {
-      ...(row as any),
-      expiry_seconds: convRes.data?.expiry_seconds ?? null
-    };
+    return row as any;
   });
 
 export const setConversationPin = createServerFn({ method: "POST" })
@@ -208,11 +200,23 @@ export const setConversationExpiry = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
-      .from("conversations")
-      .update({
+      .from("conversation_settings")
+      .upsert({
+        conversation_id: data.conversationId,
+        user_id: context.userId,
         expiry_seconds: data.seconds,
-      })
-      .eq("id", data.conversationId);
+      } as any, { onConflict: "conversation_id,user_id" });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const updateLastExit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ conversationId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await (context.supabase.rpc as any)("update_last_exit", {
+      _conv_id: data.conversationId,
+    });
     if (error) throw new Error(error.message);
     return { ok: true };
   });

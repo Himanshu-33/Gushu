@@ -20,17 +20,17 @@ export const listMessages = createServerFn({ method: "POST" })
         .maybeSingle(),
       supabase
         .from("conversation_settings")
-        .select("cleared_at")
+        .select("cleared_at, expiry_seconds, last_exit_at")
         .eq("conversation_id", data.conversationId)
         .eq("user_id", userId)
         .maybeSingle(),
     ]);
 
     const conv = convResult.data;
-    const settings = settingsResult.data;
+    const userSettings = settingsResult.data as any;
     
-    // If conversation is deleted, return empty list gracefully
-    if (!conv) {
+    // If conversation settings don't exist for this user, they can't see the chat (or it will be created)
+    if (!conv && !userSettings) {
       console.log("[listMessages] Conversation not found, returning empty list");
       return [];
     }
@@ -38,29 +38,42 @@ export const listMessages = createServerFn({ method: "POST" })
     const nowString = new Date().toISOString();
     const now = Date.now();
 
-    // 2. Build the dynamic filter logic
-    // - Always keep if NOT expired (expires_at > now)
-    // - If it has NO explicit expires_at (old message), only keep if it was created within the CURRENT timer window
-    let expiryFilter = `expires_at.gt.${nowString}`;
-    const v_expiry_seconds = (conv as any)?.expiry_seconds;
-    if (v_expiry_seconds && v_expiry_seconds > 0) {
-      const cutoffDate = new Date(now - v_expiry_seconds * 1000).toISOString();
-      expiryFilter = `or(expires_at.gt.${nowString},and(expires_at.is.null,created_at.gt.${cutoffDate}))`;
+    // 2. Build the dynamic visibility filter logic
+    // Messages are shown if:
+    // 1. Not read yet (first_read_at IS NULL)
+    // 2. OR Timer hasn't expired since first read: (first_read_at + user_expiry_seconds) > now
+    // 3. OR "After Viewing" (0s) AND haven't exited since first read: (last_exit_at IS NULL OR last_exit_at < first_read_at)
+    
+    let visibilityFilter = `first_read_at.is.null`;
+    const v_expiry_seconds = userSettings?.expiry_seconds;
+    
+    if (v_expiry_seconds !== null && v_expiry_seconds !== undefined) {
+      if (v_expiry_seconds > 0) {
+        const cutoffDate = new Date(now - v_expiry_seconds * 1000).toISOString();
+        visibilityFilter = `or(first_read_at.is.null,first_read_at.gt.${cutoffDate})`;
+      } else if (v_expiry_seconds === 0) {
+        // "After Viewing" - hide if user has exited since reading
+        if (userSettings.last_exit_at) {
+          visibilityFilter = `or(first_read_at.is.null,first_read_at.gt.${userSettings.last_exit_at})`;
+        } else {
+          visibilityFilter = `true`; // Shown until they exit the first time
+        }
+      }
     } else {
-      expiryFilter = `or(expires_at.is.null,expires_at.gt.${nowString})`;
+      visibilityFilter = `true`; // Never expire
     }
 
-    // Part A: Visible messages that are NOT expired
+    // Part A: Visible messages according to user settings
     let primaryQuery = supabase
       .from("messages")
       .select("*, profiles!deleted_by_id(username, display_name)")
       .eq("conversation_id", data.conversationId)
-      .or(expiryFilter)
+      .or(visibilityFilter)
       .order("created_at", { ascending: true })
       .limit(500);
 
-    if (settings?.cleared_at) {
-      primaryQuery = primaryQuery.gt("created_at", settings.cleared_at);
+    if (userSettings?.cleared_at) {
+      primaryQuery = primaryQuery.gt("created_at", userSettings.cleared_at);
     }
 
     // Part B: All saved messages for this conversation (to ensure expired saved messages still show)
@@ -85,11 +98,11 @@ export const listMessages = createServerFn({ method: "POST" })
     const combinedMap = new Map<string, any>();
     primaryRows.forEach(r => combinedMap.set(r.id, r));
     
-    // add saved messages (some might have been filtered out by primaryQuery because they are expired)
+    // add saved messages (EXEMPT from any expiration)
     savedData.forEach((s: any) => {
       if (s.messages && !combinedMap.has(s.message_id)) {
         // Only add if after cleared_at (if applicable)
-        if (!settings?.cleared_at || s.messages.created_at > settings.cleared_at) {
+        if (!userSettings?.cleared_at || s.messages.created_at > userSettings.cleared_at) {
           combinedMap.set(s.message_id, s.messages);
         }
       }
@@ -249,10 +262,16 @@ export const markRead = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     
-    // 1. Mark incoming messages as read
+    // 1. Mark incoming messages as read AND set first_read_at if recipient is someone else
+    const now = new Date().toISOString();
     const { data: updatedIncoming, error: updateError } = await supabase
       .from("messages")
-      .update({ read_at: new Date().toISOString() })
+      .update({ 
+        read_at: now,
+        first_read_at: now // set it only if it's currently NULL by table definition? 
+                           // Actually, let's use a COALESCE logic in the update if possible,
+                           // but safer to just set it. The trigger can handle ensuring it doesn't change.
+      } as any)
       .eq("conversation_id", data.conversationId)
       .neq("sender_id", userId)
       .is("read_at", null)

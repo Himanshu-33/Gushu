@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getConversation } from "@/lib/conversations.functions";
 import { listMessages, markRead } from "@/lib/messages.functions";
 import { updatePresence, getTypingStatus } from "@/lib/presence.functions";
-import { getConversationSettings, verifyConversationSecretCode } from "@/lib/conversation-settings.functions";
+import { getConversationSettings, verifyConversationSecretCode, updateLastExit } from "@/lib/conversation-settings.functions";
 import { subscribeToMessageNotifications } from "@/lib/notification-service";
 import { ChatHeader } from "@/components/chat-header";
 import { MessageBubble } from "@/components/message-bubble";
@@ -54,6 +54,7 @@ function ChatPage() {
   const getSettings = useServerFn(getConversationSettings);
   const verifyPin = useServerFn(verifyConversationPin);
   const verifySecret = useServerFn(verifyConversationSecretCode);
+  const exitMsg = useServerFn(updateLastExit);
   const queryClient = useQueryClient();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isTyping, setIsTyping] = useState(false);
@@ -250,6 +251,9 @@ function ChatPage() {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("blur", handleBlur);
       removePresence();
+      
+      // Update session exit time for "After Viewing" logic
+      exitMsg({ data: { conversationId } }).catch(() => {});
     };
   }, [meId, conversationId]);
 
@@ -382,20 +386,29 @@ function ChatPage() {
               
               const now = Date.now();
 
-              // 1. If it has a future expires_at, keep it.
-              if (m.expires_at) {
-                return new Date(m.expires_at).getTime() > now;
+              // 1. If not yet read by recipient (other user), always show to sender
+              if (!m.first_read_at) return true;
+              
+              const firstRead = new Date(m.first_read_at).getTime();
+
+              // 2. Check current user's (viewer's) expiry setting
+              const v_expiry_seconds = settings?.expiry_seconds;
+
+              if (v_expiry_seconds !== null && v_expiry_seconds !== undefined) {
+                if (v_expiry_seconds > 0) {
+                  // Timed expiry: first_read + timer
+                  return (firstRead + v_expiry_seconds * 1000) > now;
+                } else if (v_expiry_seconds === 0) {
+                  // "After Viewing": hide if user has exited since it was first read
+                  if (settings?.last_exit_at) {
+                    const lastExit = new Date(settings.last_exit_at).getTime();
+                    return lastExit < firstRead;
+                  }
+                  return true; // Not yet exited since reading
+                }
               }
 
-              // 2. If it has NO expires_at (old message), and a timer is currently active,
-              // check if it was created within the timer window.
-              const activeExpiry = settings?.expiry_seconds;
-              if (activeExpiry && activeExpiry > 0) {
-                const cutoff = now - activeExpiry * 1000;
-                return new Date(m.created_at).getTime() > cutoff;
-              }
-
-              return true;
+              return true; // Never expire
             }).map((m: any, idx: number) => (
               <div 
                 key={m.id} 
