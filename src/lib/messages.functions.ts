@@ -51,15 +51,17 @@ export const listMessages = createServerFn({ method: "POST" })
     let primaryQuery = supabase
       .from("messages")
       .select("*, profiles!deleted_by_id(username, display_name)")
-      .eq("conversation_id", data.conversationId)
-      .or(visibilityFilter)
-      .order("created_at", { ascending: true })
-      .limit(500);
+      .eq("conversation_id", data.conversationId);
 
     if (userSettings?.cleared_at) {
       console.log("[listMessages] applying cleared_at filter", userSettings.cleared_at);
       primaryQuery = primaryQuery.gt("created_at", userSettings.cleared_at);
     }
+
+    primaryQuery = primaryQuery
+      .or(visibilityFilter)
+      .order("created_at", { ascending: true })
+      .limit(500);
 
     // Part B: All saved messages for this conversation (to ensure expired saved messages still show)
     const [primaryRes, savedRes] = await Promise.all([
@@ -74,11 +76,17 @@ export const listMessages = createServerFn({ method: "POST" })
 
     const primaryRows = primaryRes.data ?? [];
     const savedData = savedRes.data ?? [];
+    const createdTs = primaryRows
+      .map((row: any) => row.created_at)
+      .filter(Boolean)
+      .sort();
     console.log("[listMessages] query counts", {
       conversationId: data.conversationId,
       primaryCount: primaryRows.length,
       savedCount: savedData.length,
       clearedAt: userSettings?.cleared_at,
+      earliest: createdTs[0] ?? null,
+      latest: createdTs[createdTs.length - 1] ?? null,
     });
 
     // Map saved messages

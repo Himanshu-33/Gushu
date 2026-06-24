@@ -397,6 +397,12 @@ function ChatPage() {
               // Local filter: Hide if expired and NOT saved.
               if (m.is_saved) return true;
               
+              if (settings?.cleared_at) {
+                const clearedAt = new Date(settings.cleared_at).getTime();
+                const createdAt = new Date(m.created_at).getTime();
+                if (createdAt <= clearedAt) return false;
+              }
+
               const now = Date.now();
 
               // In the new static model, we rely strictly on expires_at.
