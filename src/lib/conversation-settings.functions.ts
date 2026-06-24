@@ -152,13 +152,14 @@ export const clearConversation = createServerFn({ method: "POST" })
     let clearError: string | null = null;
     
     // 1. Set cleared_at
+    const clearedAt = new Date().toISOString();
     const { data: upsertedRows, error } = await supabase
       .from("conversation_settings")
       .upsert(
         {
           conversation_id: data.conversationId,
           user_id: userId,
-          cleared_at: new Date().toISOString(),
+          cleared_at: clearedAt,
         },
         { onConflict: "conversation_id,user_id" },
       )
@@ -190,18 +191,92 @@ export const clearConversation = createServerFn({ method: "POST" })
         deleted_for_all: false,
       }));
 
-      const { data: deletedData, error: deleteRowsError } = await supabase
+      const deletedRes = await supabase
         .from("message_deletions" as any)
         .upsert(deletionPayload, { onConflict: "message_id,user_id" });
-      if (deleteRowsError) {
-        clearError = deleteRowsError.message;
-        console.error("[clearConversation] delete rows error", { error: deleteRowsError });
-        throw new Error(deleteRowsError.message);
+      if (deletedRes.error) {
+        clearError = deletedRes.error.message;
+        console.error("[clearConversation] delete rows error", { error: deletedRes.error });
+        throw new Error(deletedRes.error.message);
       }
+      const deletedData = deletedRes.data as any[] | null;
       deletedRows = Array.isArray(deletedData) ? deletedData.length : 0;
     }
 
-    // 3. If clearSaved is true, delete all saved messages for this user and conversation
+    // 3. If both participants have cleared the conversation, remove unsaved messages that are hidden for everyone.
+    const { data: conversationRow, error: conversationError } = await supabase
+      .from("conversations")
+      .select("user1_id, user2_id")
+      .eq("id", data.conversationId)
+      .maybeSingle();
+    if (conversationError) {
+      clearError = conversationError.message;
+      console.error("[clearConversation] fetch conversation error", { error: conversationError });
+      throw new Error(conversationError.message);
+    }
+
+    if (conversationRow) {
+      const otherUserId = conversationRow.user1_id === userId ? conversationRow.user2_id : conversationRow.user1_id;
+      const { data: settingsRows, error: settingsError } = await supabase
+        .from("conversation_settings")
+        .select("user_id, cleared_at")
+        .eq("conversation_id", data.conversationId)
+        .in("user_id", [userId, otherUserId]);
+      if (settingsError) {
+        clearError = settingsError.message;
+        console.error("[clearConversation] fetch settings error", { error: settingsError });
+        throw new Error(settingsError.message);
+      }
+
+      const otherSettings = Array.isArray(settingsRows)
+        ? settingsRows.find((row: any) => row.user_id === otherUserId)
+        : null;
+
+      if (otherSettings?.cleared_at) {
+        const threshold = new Date(Math.min(Date.parse(otherSettings.cleared_at), Date.parse(clearedAt))).toISOString();
+
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const admin = supabaseAdmin as any;
+        const { data: savedMessages, error: savedMessagesError } = await admin
+          .from("message_saves")
+          .select("message_id")
+          .eq("conversation_id", data.conversationId);
+
+        if (savedMessagesError) {
+          clearError = savedMessagesError.message;
+          console.error("[clearConversation] fetch saved messages error", { error: savedMessagesError });
+          throw new Error(savedMessagesError.message);
+        }
+
+        const savedIds = Array.isArray(savedMessages)
+          ? savedMessages.map((row: any) => row.message_id).filter(Boolean)
+          : [];
+
+        let deleteQuery = admin
+          .from("messages")
+          .delete()
+          .select("id")
+          .eq("conversation_id", data.conversationId)
+          .lte("created_at", threshold);
+
+        if (savedIds.length > 0) {
+          deleteQuery = deleteQuery.not("id", "in", savedIds as string[]);
+        }
+
+        const { data: removedRows, error: cleanupError } = await deleteQuery;
+        if (cleanupError) {
+          clearError = cleanupError.message;
+          console.error("[clearConversation] cleanup unsaved messages error", { error: cleanupError });
+          throw new Error(cleanupError.message);
+        }
+
+        if (Array.isArray(removedRows)) {
+          deletedRows += removedRows.length;
+        }
+      }
+    }
+
+    // 4. If clearSaved is true, delete all saved messages for this user and conversation
     if (data.clearSaved) {
       const { data: deletedSaves, error: deleteSavedError } = await supabase
         .from("message_saves" as any)
