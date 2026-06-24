@@ -233,7 +233,13 @@ export const clearConversation = createServerFn({ method: "POST" })
         : null;
 
       if (otherSettings?.cleared_at) {
-        const threshold = new Date(Math.min(Date.parse(otherSettings.cleared_at), Date.parse(clearedAt))).toISOString();
+        console.log("[clearConversation] both users cleared, deleting unsaved messages", {
+          conversationId: data.conversationId,
+          userId,
+          otherUserId,
+          clearedAt,
+          otherClearedAt: otherSettings.cleared_at,
+        });
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const admin = supabaseAdmin as any;
@@ -256,8 +262,7 @@ export const clearConversation = createServerFn({ method: "POST" })
           .from("messages")
           .delete()
           .select("id")
-          .eq("conversation_id", data.conversationId)
-          .lte("created_at", threshold);
+          .eq("conversation_id", data.conversationId);
 
         if (savedIds.length > 0) {
           deleteQuery = deleteQuery.not("id", "in", savedIds as string[]);
