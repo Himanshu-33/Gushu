@@ -172,9 +172,38 @@ export const clearConversation = createServerFn({ method: "POST" })
 
     updatedRows = Array.isArray(upsertedRows) ? upsertedRows.length : 0;
 
-    // 2. If clearSaved is true, delete all saved messages for this user and conversation
+    // 2. Mark all existing messages in this conversation deleted for this user.
+    const { data: messagesToDelete, error: messagesError } = await supabase
+      .from("messages")
+      .select("id")
+      .eq("conversation_id", data.conversationId);
+    if (messagesError) {
+      clearError = messagesError.message;
+      console.error("[clearConversation] fetch messages error", { error: messagesError });
+      throw new Error(messagesError.message);
+    }
+
+    if (Array.isArray(messagesToDelete) && messagesToDelete.length > 0) {
+      const deletionPayload = messagesToDelete.map((message: any) => ({
+        message_id: message.id,
+        user_id: userId,
+        deleted_for_all: false,
+      }));
+
+      const { data: deletedData, error: deleteRowsError } = await supabase
+        .from("message_deletions" as any)
+        .upsert(deletionPayload, { onConflict: "message_id,user_id" });
+      if (deleteRowsError) {
+        clearError = deleteRowsError.message;
+        console.error("[clearConversation] delete rows error", { error: deleteRowsError });
+        throw new Error(deleteRowsError.message);
+      }
+      deletedRows = Array.isArray(deletedData) ? deletedData.length : 0;
+    }
+
+    // 3. If clearSaved is true, delete all saved messages for this user and conversation
     if (data.clearSaved) {
-      const { data: deletedData, error: deleteSavedError } = await supabase
+      const { data: deletedSaves, error: deleteSavedError } = await supabase
         .from("message_saves" as any)
         .delete()
         .eq("user_id", userId)
@@ -185,7 +214,7 @@ export const clearConversation = createServerFn({ method: "POST" })
         console.error("[clearConversation] delete saved error", { error: deleteSavedError });
         throw new Error(deleteSavedError.message);
       }
-      deletedRows = Array.isArray(deletedData) ? deletedData.length : 0;
+      deletedRows += Array.isArray(deletedSaves) ? deletedSaves.length : 0;
     }
 
     console.log("[clearConversation] finished", {
