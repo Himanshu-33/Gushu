@@ -260,12 +260,23 @@ export const clearConversation = createServerFn({ method: "POST" })
         debug.earliestClearedAt = earliestClearTime;
         debug.latestClearedAt = latestClearTime;
 
+          console.log("[clearConversation] ALL PARTICIPANTS CLEARED", {
+            participantIds,
+            clearedSettings,
+            conversationId: data.conversationId,
+          });
+
         const { data: deletedCount, error: cleanupRpcError } = await supabase.rpc(
           "cleanup_cleared_messages",
           {
             p_conversation_id: data.conversationId,
           },
         );
+
+          console.log("[clearConversation] RPC RESULT", {
+            deletedCount,
+            cleanupRpcError,
+          });
 
         if (cleanupRpcError) {
           clearError = cleanupRpcError.message;
