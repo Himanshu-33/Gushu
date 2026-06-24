@@ -203,42 +203,47 @@ export const clearConversation = createServerFn({ method: "POST" })
       deletedRows = Array.isArray(deletedData) ? deletedData.length : 0;
     }
 
-    // 3. If both participants have cleared the conversation, remove unsaved messages that are hidden for everyone.
-    const { data: conversationRow, error: conversationError } = await supabase
-      .from("conversations")
-      .select("user1_id, user2_id")
-      .eq("id", data.conversationId)
-      .maybeSingle();
-    if (conversationError) {
-      clearError = conversationError.message;
-      console.error("[clearConversation] fetch conversation error", { error: conversationError });
-      throw new Error(conversationError.message);
+    // 3. If every active participant has cleared the conversation, delete any unsaved messages older than or equal to the earliest cleared timestamp.
+    const { data: participantRows, error: participantsError } = await supabase
+      .from("conversation_status")
+      .select("user_id")
+      .eq("conversation_id", data.conversationId)
+      .eq("has_left", false);
+    if (participantsError) {
+      clearError = participantsError.message;
+      console.error("[clearConversation] fetch participants error", { error: participantsError });
+      throw new Error(participantsError.message);
     }
 
-    if (conversationRow) {
-      const otherUserId = conversationRow.user1_id === userId ? conversationRow.user2_id : conversationRow.user1_id;
+    const participantIds = Array.isArray(participantRows)
+      ? participantRows.map((row: any) => row.user_id).filter(Boolean)
+      : [];
+
+    if (participantIds.length > 0) {
       const { data: settingsRows, error: settingsError } = await supabase
         .from("conversation_settings")
         .select("user_id, cleared_at")
         .eq("conversation_id", data.conversationId)
-        .in("user_id", [userId, otherUserId]);
+        .in("user_id", participantIds);
       if (settingsError) {
         clearError = settingsError.message;
         console.error("[clearConversation] fetch settings error", { error: settingsError });
         throw new Error(settingsError.message);
       }
 
-      const otherSettings = Array.isArray(settingsRows)
-        ? settingsRows.find((row: any) => row.user_id === otherUserId)
-        : null;
+      const settingsList = Array.isArray(settingsRows) ? settingsRows : [];
+      const clearedSettings = settingsList.filter((row: any) => row.cleared_at);
 
-      if (otherSettings?.cleared_at) {
-        console.log("[clearConversation] both users cleared, deleting unsaved messages", {
+      if (clearedSettings.length === participantIds.length) {
+        const earliestClearTime = clearedSettings
+          .map((row: any) => row.cleared_at)
+          .reduce((min: string, timestamp: string) => (timestamp < min ? timestamp : min));
+
+        console.log("[clearConversation] all participants cleared, deleting unsaved messages", {
           conversationId: data.conversationId,
-          userId,
-          otherUserId,
+          participantIds,
+          earliestClearTime,
           clearedAt,
-          otherClearedAt: otherSettings.cleared_at,
         });
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -262,7 +267,8 @@ export const clearConversation = createServerFn({ method: "POST" })
           .from("messages")
           .delete()
           .select("id")
-          .eq("conversation_id", data.conversationId);
+          .eq("conversation_id", data.conversationId)
+          .lte("created_at", earliestClearTime);
 
         if (savedIds.length > 0) {
           deleteQuery = deleteQuery.not("id", "in", savedIds as string[]);
