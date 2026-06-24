@@ -67,13 +67,19 @@ export const listMessages = createServerFn({ method: "POST" })
       supabase
         .from("message_saves" as any)
         .select("message_id, user_id, messages(*, profiles!deleted_by_id(username, display_name))")
-        .eq("conversation_id", data.conversationId)
+        .eq("conversation_id", data.conversationId),
     ]);
 
     if (primaryRes.error) throw new Error(primaryRes.error.message);
 
     const primaryRows = primaryRes.data ?? [];
     const savedData = savedRes.data ?? [];
+    console.log("[listMessages] query counts", {
+      conversationId: data.conversationId,
+      primaryCount: primaryRows.length,
+      savedCount: savedData.length,
+      clearedAt: userSettings?.cleared_at,
+    });
 
     // Map saved messages
     const allSavedIds = Array.from(new Set(savedData.map((s: any) => s.message_id as string)));

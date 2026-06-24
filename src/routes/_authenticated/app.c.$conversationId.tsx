@@ -106,10 +106,21 @@ function ChatPage() {
 
   const msgs = useQuery({
     queryKey: ["messages", conversationId],
-    queryFn: () => listMsgs({ data: { conversationId } }),
+    queryFn: async () => {
+      console.log("[ChatPage] listMsgs query fired", { conversationId });
+      const result = await listMsgs({ data: { conversationId } });
+      console.log("[ChatPage] listMsgs query result", { conversationId, count: result?.length ?? 0 });
+      return result;
+    },
     enabled: !isLocked && !isHiddenLocked,
-    refetchInterval: 5000, 
+    refetchInterval: 5000,
   });
+
+  useEffect(() => {
+    if (msgs.data) {
+      console.log("[ChatPage] msgs.data changed", { conversationId, count: msgs.data.length });
+    }
+  }, [conversationId, msgs.data]);
 
   // Force re-render every second to handle "live" disappearing of messages
   const [, forceUpdate] = useState(0);
@@ -300,6 +311,7 @@ function ChatPage() {
   );
 
   function handleSettingsChange(_partial: any) {
+    console.log("[ChatPage] handleSettingsChange", { conversationId, partial: _partial });
     queryClient.invalidateQueries({ queryKey: ["conv-settings", conversationId] });
   }
 
