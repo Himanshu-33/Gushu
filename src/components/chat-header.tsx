@@ -132,6 +132,7 @@ export function ChatHeader({
       await clearFn({ data: { conversationId, clearSaved: alsoClearSaved } });
       toast.success(alsoClearSaved ? "All messages cleared" : "Chat history cleared (saved kept)");
       queryClient.invalidateQueries({ queryKey: ["messages", conversationId] });
+      queryClient.invalidateQueries({ queryKey: ["conv-settings", conversationId] });
       onSettingsChange({ cleared_at: new Date().toISOString() });
     } catch (e: any) {
       toast.error(e?.message ?? "Clear failed");
@@ -315,12 +316,15 @@ export function ChatHeader({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="border-border bg-muted text-muted-foreground hover:bg-muted/80">Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleClearChat}
-                  disabled={busy}
-                  className="bg-red-500 text-white hover:bg-red-500/90"
-                >
-                  Clear Chat
+                <AlertDialogAction asChild>
+                  <button
+                    type="button"
+                    onClick={handleClearChat}
+                    disabled={busy}
+                    className="inline-flex items-center justify-center rounded px-4 py-2 bg-red-500 text-white hover:bg-red-500/90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Clear Chat
+                  </button>
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
