@@ -22,6 +22,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useServerFn } from "@tanstack/react-start";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   setConversationPin,
   verifyConversationPin,
@@ -130,6 +131,7 @@ export function ChatSettingsPanel({
   const notifFn = useServerFn(setConversationNotification);
   const secretCodeFn = useServerFn(setConversationSecretCode);
   const removeSecretCodeFn = useServerFn(removeConversationSecretCode);
+  const queryClient = useQueryClient();
 
   const hasPin = !!settings?.pin_hash;
   const isHidden = !!settings?.is_hidden;
@@ -170,6 +172,9 @@ export function ChatSettingsPanel({
     try {
       await clearFn({ data: { conversationId } });
       toast.success("Conversation history cleared for you");
+      queryClient.invalidateQueries({ queryKey: ["messages", conversationId] });
+      queryClient.invalidateQueries({ queryKey: ["conv-settings", conversationId] });
+      onSettingsChange({ cleared_at: new Date().toISOString() });
       onClose();
     } catch (e: any) {
       toast.error(e?.message ?? "Failed");
