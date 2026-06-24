@@ -92,6 +92,7 @@ export function ChatHeader({
   const [notesOpen, setNotesOpen] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const verifyPin = useServerFn(verifyConversationPin);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -134,6 +135,7 @@ export function ChatHeader({
       queryClient.invalidateQueries({ queryKey: ["messages", conversationId] });
       queryClient.invalidateQueries({ queryKey: ["conv-settings", conversationId] });
       onSettingsChange({ cleared_at: new Date().toISOString() });
+      setClearOpen(false);
     } catch (e: any) {
       toast.error(e?.message ?? "Clear failed");
     } finally {
@@ -281,7 +283,7 @@ export function ChatHeader({
           isCollapsed ? "opacity-60" : "opacity-100"
         )}>
           {/* Leave button */}
-          <AlertDialog>
+          <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
             <AlertDialogTrigger asChild>
               <Button
                 variant="ghost"
@@ -316,15 +318,13 @@ export function ChatHeader({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="border-border bg-muted text-muted-foreground hover:bg-muted/80">Cancel</AlertDialogCancel>
-                <AlertDialogAction asChild>
-                  <button
-                    type="button"
-                    onClick={handleClearChat}
-                    disabled={busy}
-                    className="inline-flex items-center justify-center rounded px-4 py-2 bg-red-500 text-white hover:bg-red-500/90 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Clear Chat
-                  </button>
+                <AlertDialogAction
+                  type="button"
+                  onClick={handleClearChat}
+                  disabled={busy}
+                  className="bg-red-500 text-white hover:bg-red-500/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Clear Chat
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
