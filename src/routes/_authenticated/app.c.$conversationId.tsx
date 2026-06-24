@@ -174,7 +174,7 @@ function ChatPage() {
   // Auto-scroll to bottom
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
   }, [msgs.data?.length]);
 
   // Presence heartbeat

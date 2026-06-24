@@ -197,38 +197,34 @@ export function Composer({
   async function submit() {
     const content = text.trim();
     if (!content || busy) return;
-    setBusy(true);
+    
+    // 1. CLEAR & OPTIMISTICALLY UPDATE IMMEDIATELY (Instant UI)
     setText("");
-    
-    // Clear typing status immediately
+    const queryKey = ["messages", conversationId];
+    const optimisticId = crypto.randomUUID();
+    const newMessage = {
+      id: optimisticId,
+      conversation_id: conversationId,
+      sender_id: meId,
+      content,
+      reply_to: replyTo?.id ?? null,
+      created_at: new Date().toISOString(),
+      message_type: "text" as const,
+      is_optimistic: true,
+    };
+
+    queryClient.setQueryData(queryKey, (old: any) => {
+      return [...(old || []), newMessage];
+    });
+
+    // 2. Clear typing & set busy for server call
+    setBusy(true);
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    try {
-      await clearTypingStatus({ data: { conversationId } });
-    } catch (e) {
-      // Ignore errors
-    }
     
     try {
-      // OPTIMISTIC UPDATE:
-      // We manually append the message to the query cache so it appears instantly.
-      const queryKey = ["messages", conversationId];
-      const optimisticId = crypto.randomUUID();
+      // Non-blocking typing clear
+      clearTypingStatus({ data: { conversationId } }).catch(() => {});
       
-      const newMessage = {
-        id: optimisticId,
-        conversation_id: conversationId,
-        sender_id: meId,
-        content,
-        reply_to: replyTo?.id ?? null,
-        created_at: new Date().toISOString(),
-        message_type: "text",
-        is_optimistic: true, // We could use this for styling (e.g. gray out until confirmed)
-      };
-
-      queryClient.setQueryData(queryKey, (old: any) => {
-        return [...(old || []), newMessage];
-      });
-
       await send({
         data: {
           conversationId,

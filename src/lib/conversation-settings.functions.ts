@@ -159,22 +159,14 @@ export const clearConversation = createServerFn({ method: "POST" })
       );
     if (error) throw new Error(error.message);
 
-    // 2. If clearSaved is true, delete message_saves for this user/conversation
+    // 2. If clearSaved is true, delete all saved messages for this user and conversation
     if (data.clearSaved) {
-      // We need to find message IDs in this conversation to delete saves for them
-      const { data: msgIds } = await supabase
-        .from("messages")
-        .select("id")
+      const { error: deleteSavedError } = await supabase
+        .from("message_saves" as any)
+        .delete()
+        .eq("user_id", userId)
         .eq("conversation_id", data.conversationId);
-      
-      if (msgIds && msgIds.length > 0) {
-        const ids = msgIds.map(m => m.id);
-        await supabase
-          .from("message_saves" as any)
-          .delete()
-          .eq("user_id", userId)
-          .in("message_id", ids);
-      }
+      if (deleteSavedError) throw new Error(deleteSavedError.message);
     }
     
     return { ok: true };

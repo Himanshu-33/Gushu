@@ -79,12 +79,12 @@ export const listMessages = createServerFn({ method: "POST" })
 
     // Combine rows and remove duplicates
     const combinedMap = new Map<string, any>();
-    primaryRows.forEach(r => combinedMap.set(r.id, r));
+    primaryRows.forEach((r) => combinedMap.set(r.id, r));
     
-    // add saved messages (EXEMPT from any expiration)
+    // add saved messages for this user only (so clear chat removes your saved messages)
     savedData.forEach((s: any) => {
+      if (s.user_id !== userId) return;
       if (s.messages && !combinedMap.has(s.message_id)) {
-        // Only add if after cleared_at (if applicable)
         if (!userSettings?.cleared_at || s.messages.created_at > userSettings.cleared_at) {
           combinedMap.set(s.message_id, s.messages);
         }
