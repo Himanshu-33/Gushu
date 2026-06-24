@@ -150,9 +150,25 @@ export const clearConversation = createServerFn({ method: "POST" })
     let updatedRows = 0;
     let deletedRows = 0;
     let clearError: string | null = null;
-    
+    const debug: Record<string, any> = {
+      conversationId: data.conversationId,
+      userId,
+      clearedAt: null,
+      participantCount: 0,
+      earliestClearedAt: null,
+      latestClearedAt: null,
+      savedMessageCount: 0,
+      messagesBeforeDelete: null,
+      deleteQueryFilters: null,
+      deletedRows: 0,
+      messagesAfterDelete: null,
+      cleanupExecuted: false,
+      error: null,
+    };
+
     // 1. Set cleared_at
     const clearedAt = new Date().toISOString();
+    debug.clearedAt = clearedAt;
     const { data: upsertedRows, error } = await supabase
       .from("conversation_settings")
       .upsert(
@@ -211,6 +227,7 @@ export const clearConversation = createServerFn({ method: "POST" })
       .eq("has_left", false);
     if (participantsError) {
       clearError = participantsError.message;
+      debug.error = clearError;
       console.error("[clearConversation] fetch participants error", { error: participantsError });
       throw new Error(participantsError.message);
     }
@@ -218,6 +235,7 @@ export const clearConversation = createServerFn({ method: "POST" })
     const participantIds = Array.isArray(participantRows)
       ? participantRows.map((row: any) => row.user_id).filter(Boolean)
       : [];
+    debug.participantCount = participantIds.length;
 
     if (participantIds.length > 0) {
       const { data: settingsRows, error: settingsError } = await supabase
@@ -227,6 +245,7 @@ export const clearConversation = createServerFn({ method: "POST" })
         .in("user_id", participantIds);
       if (settingsError) {
         clearError = settingsError.message;
+        debug.error = clearError;
         console.error("[clearConversation] fetch settings error", { error: settingsError });
         throw new Error(settingsError.message);
       }
@@ -235,19 +254,29 @@ export const clearConversation = createServerFn({ method: "POST" })
       const clearedSettings = settingsList.filter((row: any) => row.cleared_at);
 
       if (clearedSettings.length === participantIds.length) {
-        const earliestClearTime = clearedSettings
-          .map((row: any) => row.cleared_at)
-          .reduce((min: string, timestamp: string) => (timestamp < min ? timestamp : min));
-
-        console.log("[clearConversation] all participants cleared, deleting unsaved messages", {
-          conversationId: data.conversationId,
-          participantIds,
-          earliestClearTime,
-          clearedAt,
-        });
+        const clearedAtValues = clearedSettings.map((row: any) => row.cleared_at).sort();
+        const earliestClearTime = clearedAtValues[0];
+        const latestClearTime = clearedAtValues[clearedAtValues.length - 1];
+        debug.earliestClearedAt = earliestClearTime;
+        debug.latestClearedAt = latestClearTime;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const admin = supabaseAdmin as any;
+
+        const beforeCountRes = await admin
+          .from("messages")
+          .select("id", { count: "exact", head: true })
+          .eq("conversation_id", data.conversationId);
+
+        if (beforeCountRes.error) {
+          clearError = beforeCountRes.error.message;
+          debug.error = clearError;
+          console.error("[clearConversation] count before delete error", { error: beforeCountRes.error });
+          throw new Error(beforeCountRes.error.message);
+        }
+
+        debug.messagesBeforeDelete = beforeCountRes.count ?? null;
+
         const { data: savedMessages, error: savedMessagesError } = await admin
           .from("message_saves")
           .select("message_id")
@@ -255,6 +284,7 @@ export const clearConversation = createServerFn({ method: "POST" })
 
         if (savedMessagesError) {
           clearError = savedMessagesError.message;
+          debug.error = clearError;
           console.error("[clearConversation] fetch saved messages error", { error: savedMessagesError });
           throw new Error(savedMessagesError.message);
         }
@@ -262,6 +292,14 @@ export const clearConversation = createServerFn({ method: "POST" })
         const savedIds = Array.isArray(savedMessages)
           ? savedMessages.map((row: any) => row.message_id).filter(Boolean)
           : [];
+        debug.savedMessageCount = savedIds.length;
+
+        const deleteFilters = {
+          conversation_id: data.conversationId,
+          created_at_lte: earliestClearTime,
+          exclude_saved_ids: savedIds,
+        };
+        debug.deleteQueryFilters = deleteFilters;
 
         let deleteQuery = admin
           .from("messages")
@@ -275,15 +313,32 @@ export const clearConversation = createServerFn({ method: "POST" })
         }
 
         const { data: removedRows, error: cleanupError } = await deleteQuery;
+        debug.cleanupExecuted = true;
         if (cleanupError) {
           clearError = cleanupError.message;
+          debug.error = clearError;
           console.error("[clearConversation] cleanup unsaved messages error", { error: cleanupError });
           throw new Error(cleanupError.message);
         }
 
         if (Array.isArray(removedRows)) {
           deletedRows += removedRows.length;
+          debug.deletedRows = removedRows.length;
         }
+
+        const afterCountRes = await admin
+          .from("messages")
+          .select("id", { count: "exact", head: true })
+          .eq("conversation_id", data.conversationId);
+
+        if (afterCountRes.error) {
+          clearError = afterCountRes.error.message;
+          debug.error = clearError;
+          console.error("[clearConversation] count after delete error", { error: afterCountRes.error });
+          throw new Error(afterCountRes.error.message);
+        }
+
+        debug.messagesAfterDelete = afterCountRes.count ?? null;
       }
     }
 
@@ -310,9 +365,10 @@ export const clearConversation = createServerFn({ method: "POST" })
       deletedRows,
       clearSaved: data.clearSaved,
       clearError,
+      debug,
     });
     
-    return { ok: true, updatedRows, deletedRows };
+    return { ok: true, updatedRows, deletedRows, debug };
   });
 
 export const removeFromInbox = createServerFn({ method: "POST" })
