@@ -260,85 +260,37 @@ export const clearConversation = createServerFn({ method: "POST" })
         debug.earliestClearedAt = earliestClearTime;
         debug.latestClearedAt = latestClearTime;
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const admin = supabaseAdmin as any;
+        const { data: deletedCount, error: cleanupRpcError } = await supabase.rpc(
+          "cleanup_cleared_messages",
+          {
+            p_conversation_id: data.conversationId,
+          },
+        );
 
-        const beforeCountRes = await admin
-          .from("messages")
-          .select("id", { count: "exact", head: true })
-          .eq("conversation_id", data.conversationId);
-
-        if (beforeCountRes.error) {
-          clearError = beforeCountRes.error.message;
+        if (cleanupRpcError) {
+          clearError = cleanupRpcError.message;
           debug.error = clearError;
-          console.error("[clearConversation] count before delete error", { error: beforeCountRes.error });
-          throw new Error(beforeCountRes.error.message);
+
+          console.error(
+            "[clearConversation] cleanup rpc error",
+            cleanupRpcError,
+          );
+
+          throw new Error(cleanupRpcError.message);
         }
 
-        debug.messagesBeforeDelete = beforeCountRes.count ?? null;
-
-        const { data: savedMessages, error: savedMessagesError } = await admin
-          .from("message_saves")
-          .select("message_id")
-          .eq("conversation_id", data.conversationId);
-
-        if (savedMessagesError) {
-          clearError = savedMessagesError.message;
-          debug.error = clearError;
-          console.error("[clearConversation] fetch saved messages error", { error: savedMessagesError });
-          throw new Error(savedMessagesError.message);
-        }
-
-        const savedIds = Array.isArray(savedMessages)
-          ? savedMessages.map((row: any) => row.message_id).filter(Boolean)
-          : [];
-        debug.savedMessageCount = savedIds.length;
-
-        const deleteFilters = {
-          conversation_id: data.conversationId,
-          created_at_lte: earliestClearTime,
-          exclude_saved_ids: savedIds,
-        };
-        debug.deleteQueryFilters = deleteFilters;
-
-        let deleteQuery = admin
-          .from("messages")
-          .delete()
-          .select("id")
-          .eq("conversation_id", data.conversationId)
-          .lte("created_at", earliestClearTime);
-
-        if (savedIds.length > 0) {
-          deleteQuery = deleteQuery.not("id", "in", savedIds as string[]);
-        }
-
-        const { data: removedRows, error: cleanupError } = await deleteQuery;
         debug.cleanupExecuted = true;
-        if (cleanupError) {
-          clearError = cleanupError.message;
-          debug.error = clearError;
-          console.error("[clearConversation] cleanup unsaved messages error", { error: cleanupError });
-          throw new Error(cleanupError.message);
-        }
+        debug.deletedRows = deletedCount ?? 0;
 
-        if (Array.isArray(removedRows)) {
-          deletedRows += removedRows.length;
-          debug.deletedRows = removedRows.length;
-        }
+        deletedRows += deletedCount ?? 0;
 
-        const afterCountRes = await admin
-          .from("messages")
-          .select("id", { count: "exact", head: true })
-          .eq("conversation_id", data.conversationId);
-
-        if (afterCountRes.error) {
-          clearError = afterCountRes.error.message;
-          debug.error = clearError;
-          console.error("[clearConversation] count after delete error", { error: afterCountRes.error });
-          throw new Error(afterCountRes.error.message);
-        }
-
-        debug.messagesAfterDelete = afterCountRes.count ?? null;
+        console.log(
+          "[clearConversation] cleanup completed",
+          {
+            conversationId: data.conversationId,
+            deletedCount,
+          },
+        );
       }
     }
 
