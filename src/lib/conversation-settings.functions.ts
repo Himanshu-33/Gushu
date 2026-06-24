@@ -145,9 +145,14 @@ export const clearConversation = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    console.log("[clearConversation] entered", { userId, conversationId: data.conversationId, clearSaved: data.clearSaved });
+    
+    let updatedRows = 0;
+    let deletedRows = 0;
+    let clearError: string | null = null;
     
     // 1. Set cleared_at
-    const { error } = await supabase
+    const { data: upsertedRows, error } = await supabase
       .from("conversation_settings")
       .upsert(
         {
@@ -156,20 +161,43 @@ export const clearConversation = createServerFn({ method: "POST" })
           cleared_at: new Date().toISOString(),
         },
         { onConflict: "conversation_id,user_id" },
-      );
-    if (error) throw new Error(error.message);
+      )
+      .select();
+
+    if (error) {
+      clearError = error.message;
+      console.error("[clearConversation] upsert error", { error });
+      throw new Error(error.message);
+    }
+
+    updatedRows = Array.isArray(upsertedRows) ? upsertedRows.length : 0;
 
     // 2. If clearSaved is true, delete all saved messages for this user and conversation
     if (data.clearSaved) {
-      const { error: deleteSavedError } = await supabase
+      const { data: deletedData, error: deleteSavedError } = await supabase
         .from("message_saves" as any)
         .delete()
         .eq("user_id", userId)
-        .eq("conversation_id", data.conversationId);
-      if (deleteSavedError) throw new Error(deleteSavedError.message);
+        .eq("conversation_id", data.conversationId)
+        .select();
+      if (deleteSavedError) {
+        clearError = deleteSavedError.message;
+        console.error("[clearConversation] delete saved error", { error: deleteSavedError });
+        throw new Error(deleteSavedError.message);
+      }
+      deletedRows = Array.isArray(deletedData) ? deletedData.length : 0;
     }
+
+    console.log("[clearConversation] finished", {
+      userId,
+      conversationId: data.conversationId,
+      updatedRows,
+      deletedRows,
+      clearSaved: data.clearSaved,
+      clearError,
+    });
     
-    return { ok: true };
+    return { ok: true, updatedRows, deletedRows };
   });
 
 export const removeFromInbox = createServerFn({ method: "POST" })

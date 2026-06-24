@@ -128,15 +128,19 @@ export function ChatHeader({
   }, [conversationId, getTyping]);
 
   async function handleClearChat() {
+    console.log("[handleClearChat] entered", { conversationId, clearSaved: alsoClearSaved });
     setBusy(true);
     try {
-      await clearFn({ data: { conversationId, clearSaved: alsoClearSaved } });
+      console.log("[handleClearChat] mutation started", { conversationId, clearSaved: alsoClearSaved });
+      const result = await clearFn({ data: { conversationId, clearSaved: alsoClearSaved } });
+      console.log("[handleClearChat] mutation finished", { conversationId, clearSaved: alsoClearSaved, result });
       toast.success(alsoClearSaved ? "All messages cleared" : "Chat history cleared (saved kept)");
       queryClient.invalidateQueries({ queryKey: ["messages", conversationId] });
       queryClient.invalidateQueries({ queryKey: ["conv-settings", conversationId] });
       onSettingsChange({ cleared_at: new Date().toISOString() });
       setClearOpen(false);
     } catch (e: any) {
+      console.error("[handleClearChat] mutation error", e);
       toast.error(e?.message ?? "Clear failed");
     } finally {
       setBusy(false);

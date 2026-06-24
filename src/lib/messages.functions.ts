@@ -29,7 +29,7 @@ export const listMessages = createServerFn({ method: "POST" })
     const conv = convResult.data as any;
     const userSettings = settingsResult.data as any;
     
-    console.log("[listMessages] Shared Expiry:", conv?.expiry_seconds, "User Exit:", userSettings?.last_exit_at, "ConvID:", data.conversationId);
+    console.log("[listMessages] Shared Expiry:", conv?.expiry_seconds, "User Exit:", userSettings?.last_exit_at, "cleared_at:", userSettings?.cleared_at, "ConvID:", data.conversationId);
     
     // If conversation settings don't exist for this user, they can't see the chat (or it will be created)
     if (!conv && !userSettings) {
@@ -45,6 +45,7 @@ export const listMessages = createServerFn({ method: "POST" })
     // 1. expires_at IS NULL (not yet read or "Never" setting)
     // 2. OR expires_at > now
     const visibilityFilter = `expires_at.is.null,expires_at.gt.${nowString}`;
+    console.log("[listMessages] visibilityFilter", visibilityFilter);
 
     // Part A: Visible messages according to user settings
     let primaryQuery = supabase
@@ -56,6 +57,7 @@ export const listMessages = createServerFn({ method: "POST" })
       .limit(500);
 
     if (userSettings?.cleared_at) {
+      console.log("[listMessages] applying cleared_at filter", userSettings.cleared_at);
       primaryQuery = primaryQuery.gt("created_at", userSettings.cleared_at);
     }
 
